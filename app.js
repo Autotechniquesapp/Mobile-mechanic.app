@@ -761,6 +761,24 @@ document.addEventListener('click',e=>{
       return toast('Choose a customer number or enter a phone number.','bad');
     }
     const message='Please fill out my intake form at this address: '+intakeUrl(shop);
+    if(/Android/i.test(navigator.userAgent)){
+      const chooseInPage=()=>{
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML='<h3>Choose a messaging app</h3><div class="btn-row"><a class="btn btn-primary" data-messages>Messages</a><a class="btn btn-soft" data-voice>Google Voice</a><button type="button" class="btn btn-soft">Cancel</button></div>';
+        dialog.querySelector('[data-messages]').href='sms:'+phone+'?body='+encodeURIComponent(message);
+        dialog.querySelector('[data-voice]').href='intent:'+phone+'#Intent;scheme=smsto;action=android.intent.action.SENDTO;package=com.google.android.apps.googlevoice;S.sms_body='+encodeURIComponent(message)+';end';
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      };
+      const cap=window.Capacitor;
+      if(cap?.isPluginAvailable?.('NativeDictation')){
+        const plugin=cap.Plugins?.NativeDictation||cap.registerPlugin('NativeDictation');
+        plugin.chooseTextApp({phone,message}).catch(chooseInPage);
+      }else chooseInPage();
+      return;
+    }
     const separator=/iPad|iPhone|iPod/.test(navigator.userAgent)?'&':'?';
     location.href='sms:'+phone+separator+'body='+encodeURIComponent(message);
     return;
