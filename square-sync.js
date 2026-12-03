@@ -102,7 +102,7 @@ function invoiceRow(row){
   const customer=customerName?`<small>${esc(customerName)}</small>`:'';
   const actions=[];
   if(job){actions.push(`<button class="btn btn-soft" data-square-open-job="${esc(job.id)}">Open Job</button>`);if(String(job.status).toLowerCase()!=='completed')actions.push(`<button class="btn btn-green" data-action="complete-job" data-job="${esc(job.id)}">Complete Job</button>`);else actions.push('<span class="badge green">Job completed · balance still due</span>');actions.push(`<button class="btn btn-danger" data-action="delete-job" data-job="${esc(job.id)}">Delete Job</button>`);}
-  if(row.url)actions.push(`<button class="btn btn-primary" data-square-open-url="${esc(row.url)}">Open Invoice</button>`,`<button class="btn btn-soft" data-square-share-url="${esc(row.url)}">Share Payment Link</button>`);
+  if(row.url)actions.push(`<button class="btn btn-primary" data-square-open-url="${esc(row.url)}" data-contract-invoice="${esc(row.localId||'')}">Open Invoice</button>`,`<button class="btn btn-soft" data-square-share-url="${esc(row.url)}" data-contract-invoice="${esc(row.localId||'')}">Share Payment Link</button>`);
   else if(!notInSquare)actions.push('<button class="btn btn-soft" data-square-dashboard>Open Square</button>');
   if(notInSquare)actions.push(`<button class="btn btn-primary" data-square-create-draft="${esc(row.localId)}">Save Draft in Square</button>`);
   else if(row.localId&&row.status==='DRAFT')actions.push(`<button class="btn btn-primary" data-square-publish="${esc(row.localId)}">Publish After Review</button>`);
@@ -171,6 +171,7 @@ document.addEventListener('click',async event=>{
   if(event.target.closest?.('[data-square-close]')||event.target.matches?.('[data-square-invoices-modal]')){event.preventDefault();closeInvoices();return;}
   if(event.target.closest?.('[data-square-sync-now]')){event.preventDefault();await sync(true,true);if(modalOpen)await refreshInvoiceModal();return;}
   if(event.target.closest?.('[data-square-dashboard]')){event.preventDefault();window.open('https://squareup.com/dashboard/sales/invoices','_blank','noopener');return;}
+  const contractLink=event.target.closest?.('[data-square-open-url],[data-square-share-url]');if(contractLink&&window.MobileMechanicRepairContract?.required()){event.preventDefault();try{await window.MobileMechanicRepairContract.show(contractLink.dataset.contractInvoice);}catch(e){toast(e.message,'bad');}return;}
   const link=event.target.closest?.('[data-square-open-url]');if(link){event.preventDefault();window.open(link.dataset.squareOpenUrl,'_blank','noopener');return;}
   const share=event.target.closest?.('[data-square-share-url]');if(share){event.preventDefault();const url=share.dataset.squareShareUrl||'';try{if(navigator.share)await navigator.share({title:'Square invoice',text:'Here is your repair invoice and secure payment link.',url});else{await navigator.clipboard.writeText(url);toast('Square payment link copied.','good');}}catch(error){if(error?.name!=='AbortError')toast('Could not share the Square payment link.','bad');}return;}
   const create=event.target.closest?.('[data-square-create-draft]');
