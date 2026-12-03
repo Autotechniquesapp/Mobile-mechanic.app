@@ -1,6 +1,6 @@
 -- Serialize scheduling confirmations for the same intake across devices.
 -- Keep the existing converter's permissions and behavior.
-create function public.convert_schedule_intake_once(p_shop_id uuid, p_intake_id uuid)
+create function public.convert_schedule_intake_once(p_shop_id text, p_intake_id uuid)
 returns uuid
 language plpgsql
 security invoker
@@ -27,5 +27,5 @@ begin
 end;
 $$;
 
-revoke all on function public.convert_schedule_intake_once(uuid, uuid) from public, anon;
-grant execute on function public.convert_schedule_intake_once(uuid, uuid) to authenticated;
+revoke all on function public.convert_schedule_intake_once(text, uuid) from public, anon;
+grant execute on function public.convert_schedule_intake_once(text, uuid) to authenticated;
