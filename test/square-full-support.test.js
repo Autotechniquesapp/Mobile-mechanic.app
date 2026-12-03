@@ -14,20 +14,21 @@ const syncFunction = fs.readFileSync('supabase/functions/square-sync/index.ts', 
 const webhookFunction = fs.readFileSync('supabase/functions/square-webhook/index.ts', 'utf8');
 const processorFunction = fs.readFileSync('supabase/functions/payment-processors/index.ts', 'utf8');
 const migration = fs.readFileSync('supabase/migrations/202609100002_square_full_sync.sql', 'utf8');
+const posCallback = fs.readFileSync('square-pos-callback.html', 'utf8');
 
 test('the production shell loads the Square sync controller with the current cache version', () => {
-  assert.match(html, /square-sync\.js\?v=20260915-square-deposit1/);
+  assert.match(html, /square-sync\.js\?v=20261014-intake-customers1/);
   assert.match(html, /payment-processors\.js\?v=20260912-square-tile1/);
   assert.match(html, /styles\.css\?v=20260912-square-tile1/);
   assert.match(browser, /data-square-sync-slot/);
   assert.match(processors, /data-square-sync-slot/);
-  assert.match(html, /supabase-production\.js\?v=20260923-branch-reconcile1/);
-  assert.match(html, /youtube-repair\.js\?v=20260915-square-deposit1/);
-  assert.match(html, /app\.js\?v=20260924-autoleap1/);
+  assert.match(html, /supabase-production\.js\?v=20261014-calendar-slots1/);
+  assert.match(html, /youtube-repair\.js\?v=20261014-signatures1/);
+  assert.match(html, /app\.js\?v=20261014-calendar-slots1/);
 });
 
 test('Square invoice controls distinguish shop receivables from bills', () => {
-  assert.match(browser, /customer balances owed to your shop—not bills you owe Square/i);
+  assert.match(browser, /Complete Job finishes the work; it does not mark an invoice paid/i);
   assert.match(browser, /UNPAID CUSTOMER INVOICES/);
   assert.match(browser, /DRAFTS — NOT SENT/);
   assert.match(browser, /RECENT SQUARE PAYMENTS/);
@@ -61,9 +62,25 @@ test('Square invoice lifecycle stays draft-first and supports publish, cancel, a
   assert.match(invoiceFunction, /action === "publish"/);
   assert.match(invoiceFunction, /action === "cancel"/);
   assert.match(invoiceFunction, /action === "refund"/);
+  assert.match(invoiceFunction, /action === "pos_checkout_link"/);
+  assert.match(invoiceFunction, /square-commerce-v1:\/\/payment\/create/);
+  assert.match(invoiceFunction, /com\.squareup\.pos\.action\.CHARGE/);
+  assert.match(nextInvoice, /data-nxe-tap-square/);
   assert.match(invoiceFunction, /maximum refundable amount/i);
   assert.match(invoiceFunction, /idempotency_key/);
   assert.doesNotMatch(invoiceFunction, /\/publish[^\n]+create_draft/);
+});
+
+test('Square POS tap payment opens downward and returns to the app', () => {
+  assert.match(nextInvoice, /\.nxe-tap\{[^}]*flex-direction:column/);
+  assert.match(nextInvoice, /\.nxe-tap \.btn\{width:100%\}/);
+  assert.match(invoiceFunction, /safePosCallback/);
+  assert.match(invoiceFunction, /https:\/\/mobile-mechanic\.app\/square-pos-callback\.html/);
+  assert.match(invoiceFunction, /S\.com\.squareup\.pos\.REQUEST_METADATA/);
+  assert.match(invoiceFunction, /location_id: String\(credential\.location_id\)/);
+  assert.match(posCallback, /com\.squareup\.pos\.SERVER_TRANSACTION_ID/);
+  assert.match(posCallback, /com\.squareup\.pos\.ERROR_CODE/);
+  assert.match(posCallback, /mm_square_pos_result/);
 });
 
 test('Square invoices use a manually chosen deposit and request the balance when work is completed', () => {
@@ -81,11 +98,13 @@ test('Square invoices use a manually chosen deposit and request the balance when
   assert.match(production, /requestFinalBalances\?\.\(jid\)/);
 });
 
-test('the server rejects missing or full-total deposits before creating a Square order', () => {
-  const validationAt = invoiceFunction.indexOf('if (!(depositCents > 0))');
+test('the server accepts no deposit but rejects invalid full-total deposits before creating an order', () => {
+  const validationAt = invoiceFunction.indexOf('if (depositCents < 0)');
   const orderAt = invoiceFunction.indexOf('squareRequest("/v2/orders"');
   assert.ok(validationAt > -1 && orderAt > validationAt);
-  assert.match(invoiceFunction, /depositCents >= orderTotalCents/);
+  assert.match(invoiceFunction, /depositCents > 0 && depositCents >= orderTotalCents/);
+  assert.match(invoiceFunction, /depositCents > 0 \? \[\{/);
+  assert.match(invoiceFunction, /depositCents > 0 \? balanceDays : 0/);
   assert.match(invoiceFunction, /deposit must be less than the invoice total/i);
 });
 
@@ -115,3 +134,4 @@ test('disconnect revokes the Square token before deleting local credentials', ()
   assert.match(processorFunction, /Authorization: `Client \$\{appSecret\}`/);
   assert.match(processorFunction, /connection was not removed/);
 });
+

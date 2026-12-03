@@ -51,3 +51,4 @@ test('technician and shop identity controls persist to production services',()=>
   assert.ok(production.includes("carfax_status:'Ready'"));
   assert.ok(app.includes('Login email is managed through the account, not the profile.'));
 });
+
