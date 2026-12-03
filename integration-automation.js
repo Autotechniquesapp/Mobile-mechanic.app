@@ -40,10 +40,15 @@ window.MobileMechanicSaveSchedule=async function(el,job,options={}){
       location:details.current_location.raw,estimatedLaborHours:hours,travelMinutes:travel,bufferMinutes:buffer});
     localStorage.setItem(DBKEY,JSON.stringify(c));
   }
-  const columns='id,status,scheduled_start_at,scheduled_end_at';
+  // Read through the role-aware RPC; direct reads of jobs are denied for some roles (#90).
+  async function shopJobs(){
+    const {data,error}=await sb.rpc('get_my_shop_jobs',{p_shop_id:sid});
+    if(error||!Array.isArray(data))throw new Error('Could not read the saved job.');
+    return data;
+  }
   async function readJob(){
-    const {data,error}=await sb.from('jobs').select(columns).eq('shop_id',sid).eq('id',jobId).single();
-    if(error||!data)throw new Error('Could not read the saved job.');
+    const data=(await shopJobs()).find(row=>row.id===jobId);
+    if(!data)throw new Error('This job is unavailable in the selected shop.');
     return data;
   }
   try{
@@ -64,10 +69,11 @@ window.MobileMechanicSaveSchedule=async function(el,job,options={}){
         if(data.busy.some(slot=>Date.parse(slot.start)<end.getTime()&&Date.parse(slot.end)>start.getTime()))
           throw new Error('That time overlaps a busy calendar block. Choose another time.');
       }else{
-        const {data,error}=await sb.from('jobs').select('status').eq('shop_id',sid).neq('id',jobId)
-          .lt('scheduled_start_at',end.toISOString()).gt('scheduled_end_at',start.toISOString());
-        if(error)throw new Error('Could not check shop calendar availability.');
-        if(data.some(row=>!['completed','declined','cancelled'].includes(row.status)))
+        let rows;
+        try{rows=await shopJobs();}catch{throw new Error('Could not check shop calendar availability.');}
+        if(rows.some(row=>row.id!==jobId&&row.scheduled_start_at&&row.scheduled_end_at
+          &&Date.parse(row.scheduled_start_at)<end.getTime()&&Date.parse(row.scheduled_end_at)>start.getTime()
+          &&!['completed','declined','cancelled'].includes(row.status)))
           throw new Error('That time overlaps another job. Choose another time.');
       }
       if(cache().session?.shopId!==sid)throw new Error('Shop session changed.');
@@ -77,8 +83,8 @@ window.MobileMechanicSaveSchedule=async function(el,job,options={}){
         status:['new','ai_workup'].includes(live.status)?'scheduled':live.status
       }).eq('shop_id',sid).eq('id',jobId);
       if(firstSchedule)update=update.is('scheduled_start_at',null);
-      const {data,error}=await update.select(columns).maybeSingle();
-      if(data&&!error){saved=data;changed=true;updateCache(data);}
+      const {data,error}=await update.select('id').maybeSingle();
+      if(data&&!error){changed=true;saved=await readJob().catch(()=>({status:'scheduled',scheduled_start_at:start.toISOString(),scheduled_end_at:end.toISOString()}));updateCache(saved);}
       else if(firstSchedule){
         const recovered=await readJob();
         if(recovered.scheduled_start_at)saved=recovered;

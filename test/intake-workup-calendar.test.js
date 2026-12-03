@@ -36,7 +36,7 @@ test('intake queue header no longer tells mechanic to review AI workup',()=>{
 
 test('production shell cache-busts the cleaned intake and calendar scripts',()=>{
   assert.match(html,/calendar-live-actions\.js\?v=20261113-intake-save1/);
-  assert.match(html,/intake-queue\.js\?v=20261113-intake-save1/);
+  assert.match(html,/intake-queue\.js\?v=20261120-schedule-read/);
   assert.match(html,/intake-scheduler\.js\?v=20260924-autoleap1/);
 });
 

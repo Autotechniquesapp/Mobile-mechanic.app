@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const start='2026-11-18T23:30';
-function setup({fail=false,loseResponse=false,busy=[]}={}){
+function setup({fail=false,loseResponse=false,busy=[],denyRead=false,hideJob=false}={}){
   const dom=new JSDOM(`<div class="modal-backdrop">
     <input id="scheduleStart" value="${start}">
     <input id="scheduleHours" value="1"><input id="scheduleTravel" value="0"><input id="scheduleBuffer" value="15">
@@ -16,6 +16,11 @@ function setup({fail=false,loseResponse=false,busy=[]}={}){
     session:{shopId:'shop-a'},shops:{'shop-a':{name:'AutoTechniques'}}
   }));
   w.MobileMechanicSupabase={
+    async rpc(name,params){
+      assert.equal(name,'get_my_shop_jobs');assert.equal(params.p_shop_id,'shop-a');
+      if(denyRead)return {error:new Error('permission denied for table jobs')};
+      return {data:hideJob?[]:[{...record}]};
+    },
     from(table){
       assert.equal(table,'jobs');
       let patch;
@@ -23,13 +28,12 @@ function setup({fail=false,loseResponse=false,busy=[]}={}){
       const query={
         select(){return query;},eq(key,value){filters[key]=value;return query;},
         update(value){patch=value;return query;},is(key,value){filters[key]=value;return query;},
-        async single(){assert.equal(filters.shop_id,'shop-a');assert.equal(filters.id,'job-a');return {data:{...record}};},
         async maybeSingle(){
           assert.deepEqual(filters,{shop_id:'shop-a',id:'job-a',scheduled_start_at:null});
           counters.writes++;
           if(fail&&counters.writes===1)return {error:new Error('failed')};
           record={...record,...patch};
-          return loseResponse?{error:new Error('response lost')}:{data:{...record}};
+          return loseResponse?{error:new Error('response lost')}:{data:{id:record.id}};
         }
       };
       return query;
@@ -96,4 +100,15 @@ test('invalid time makes no writes and a busy time leaves the job in Needs Time'
   assert.equal(record().scheduled_start_at,null);
   assert.match(w.document.querySelector('[data-schedule-error]').textContent,/busy calendar block/);
   w.close();
+});
+
+test('role-denied or hidden job read stops before any write and keeps the job in Needs Time',async()=>{
+  for(const options of [{denyRead:true},{hideJob:true}]){
+    const {w,confirm,counters,record}=setup(options);
+    await confirm();
+    assert.equal(counters.writes,0);
+    assert.equal(record().scheduled_start_at,null);
+    assert.match(w.document.querySelector('[data-schedule-error]').textContent,/Needs Time/);
+    w.close();
+  }
 });

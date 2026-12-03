@@ -179,19 +179,19 @@ function pageTitle(title,sub='',back='dashboard'){
 }
 
 function login(){
-  ROOT.innerHTML = `<section class="hercules-landing"><header><div class="hercules-brand"><span>${ic('wrench')}</span><b>Mobile Mechanic AI</b></div><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button></header><main><div class="hercules-mark">${ic('wrench')}</div><h1>The AI-Powered<br>Mobile Mechanic Platform</h1><p>Customer sends their info. AI preps you before arrival. You verify onsite by voice. The app handles the rest.</p><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button><div class="hercules-features"><div>${ic('brain')}<span>AI Pre-Workup</span></div><div>${ic('shield')}<span>Customer Intake</span></div><div>${ic('wrench')}<span>Voice Findings</span></div><div>${ic('clock')}<span>Smart Scheduling</span></div></div></main><footer>© 2026 Mobile Mechanic AI — Built for professional technicians</footer><div class="landing-login" aria-hidden="true"><div class="auth-card"><button class="landing-close" data-action="hide-login" aria-label="Close">×</button><div class="auth-logo"><div class="hercules-mark">${ic('wrench')}</div><h2>Sign in</h2><p>Access your Mobile Mechanic AI shop</p></div><div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="you@yourshop.com"></div><div class="field"><label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password"></div><button class="btn btn-primary btn-wide" data-action="login">Sign In</button><div class="auth-split">or</div><button class="btn btn-soft btn-wide" data-route="signup">Create Shop Account — 60 Day Trial</button></div></div></section>`;
+  ROOT.innerHTML = `<section class="hercules-landing"><header><div class="hercules-brand"><span>${ic('wrench')}</span><b>Mobile Mechanic AI</b></div><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button></header><main><div class="hercules-mark">${ic('wrench')}</div><h1>The AI-Powered<br>Mobile Mechanic Platform</h1><p>Customer sends their info. AI preps you before arrival. You verify onsite by voice. The app handles the rest.</p><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button><div class="hercules-features"><div>${ic('brain')}<span>AI Pre-Workup</span></div><div>${ic('shield')}<span>Customer Intake</span></div><div>${ic('wrench')}<span>Voice Findings</span></div><div>${ic('clock')}<span>Smart Scheduling</span></div></div></main><footer>© 2026 Mobile Mechanic AI — Built for professional technicians</footer><div class="landing-login" aria-hidden="true"><div class="auth-card"><button class="landing-close" data-action="hide-login" aria-label="Close">×</button><div class="auth-logo"><div class="hercules-mark">${ic('wrench')}</div><h2>Sign in</h2><p>Access your Mobile Mechanic AI shop</p></div><div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="you@yourshop.com"></div><div class="field"><label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password"></div><button class="btn btn-primary btn-wide" data-action="login">Sign In</button><div class="auth-split">or</div><button class="btn btn-soft btn-wide" data-route="signup">Create Shop Account</button></div></div></section>`;
   bind();
 }
 
 function signup(){
-  ROOT.innerHTML = `<section class="auth-screen"><form class="auth-card" id="signupForm"><div class="page-title"><button type="button" class="back-btn" data-route="login">‹</button><div><h2>Create Shop Account</h2><p>Start the 60-day free trial. No charge today.</p></div></div>
+  ROOT.innerHTML = `<section class="auth-screen"><form class="auth-card" id="signupForm"><div class="page-title"><button type="button" class="back-btn" data-route="login">‹</button><div><h2>Create Shop Account</h2><p>Set up your shop and choose a monthly plan.</p></div></div>
   <div class="field"><label>Business / Shop Name</label><input name="shopName" required placeholder="Your shop name"></div>
   <div class="row2"><div class="field"><label>Owner Name</label><input name="ownerName" required></div><div class="field"><label>Phone</label><input name="phone" type="tel"></div></div>
   <div class="field"><label>Owner Login Email</label><input name="email" type="email" required autocomplete="username"></div>
   <div class="field"><label>Password</label><input name="password" type="password" minlength="8" required autocomplete="new-password"></div>
-  <div class="eyebrow">Choose plan after trial</div><div class="plan-cards">${Object.entries(plans).map(([k,p],idx)=>`<label class="plan-card"><input type="radio" name="plan" value="${k}" ${idx===1?'checked':''}><b>${p.name}</b><strong>${money(p.price)}<small>/mo</small></strong><span>${p.label}<br>Up to ${p.seats} user${p.seats>1?'s':''}</span></label>`).join('')}</div>
+  <div class="eyebrow">Choose your plan</div><div class="plan-cards">${Object.entries(plans).map(([k,p],idx)=>`<label class="plan-card"><input type="radio" name="plan" value="${k}" ${idx===1?'checked':''}><b>${p.name}</b><strong>${money(p.price)}<small>/mo</small></strong><span>${p.label}<br>Up to ${p.seats} user${p.seats>1?'s':''}</span></label>`).join('')}</div>
   <label class="list-item" style="align-items:center"><input name="terms" type="checkbox" required><div class="list-main"><b>Subscription & platform terms</b><p>I understand billing is recurring after the trial when activated, payments are generally non-refundable except where required by law, and AI is an assistive tool only.</p></div></label>
-  <button class="btn btn-primary btn-wide" type="submit" style="margin-top:12px">Create Shop & Start Trial</button></form></section>`;
+  <button class="btn btn-primary btn-wide" type="submit" style="margin-top:12px">Create Shop Account</button></form></section>`;
   bind();
 }
 
@@ -293,7 +293,7 @@ function sendIntake(){
   const s=currentShop();
   const url=intakeUrl(s);
   const content=`${pageTitle('Customer Intake Link','Every submission is tied to this shop only.')}
-  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="btn-row"><button class="btn btn-primary" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
+  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="field"><label for="intakeTextPhone">Customer phone number</label><input id="intakeTextPhone" type="tel" list="intakeTextCustomers" placeholder="Choose or enter a number" autocomplete="off"><datalist id="intakeTextCustomers">${(s.customers || []).filter(customer => customer.phone).map(customer => `<option value="${esc(customer.phone)}">${esc(customer.name || customer.phone)}</option>`).join('')}</datalist></div><div class="btn-row"><button type="button" class="btn btn-primary" data-action="text-intake">Create a text</button><button class="btn btn-soft" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
   <section class="card card-pad" style="margin-top:10px"><div class="card-title">SHOP IDENTITY CONNECTION</div><div class="section-note">The URL uses the shop slug for routing, while production records use immutable shop ID <b>${esc(s.id)}</b>.</div><div class="divider"></div><div class="list-item"><div class="list-icon">${ic('shield')}</div><div class="list-main"><b>Customer sees ${esc(s.name)}</b><p>Shop name, logo, phone, and customer intake are connected automatically.</p></div></div><div class="list-item"><div class="list-icon">${ic('users')}</div><div class="list-main"><b>Submission stays inside this shop</b><p>Production tenant security will enforce shop_id on every customer, vehicle, job, invoice, and file.</p></div></div></section>`;
   shopShell(content,'customers');
 }
@@ -475,7 +475,7 @@ function team(){
 
 function openTechProfile(userId){
   const u=currentShop()?.users?.find(x=>x.id===userId);if(!u)return;const self=u.id===db.session.userId,canEdit=self||roleCan('owner','manager'),canManage=roleCan('owner','manager');
-  modal('Technician Profile',`<form id="techProfileForm" data-user="${u.id}"><div class="tech-profile-photo"><button type="button" class="tech-profile-avatar" data-action="choose-tech-photo">${u.photo?`<img id="techPhotoPreview" src="${esc(u.photo)}" alt="${esc(u.name)}">`:`<span id="techPhotoPreview">${ic('camera')}</span>`}</button><div><b>${esc(u.name)}</b><p class="small muted">Tap the picture to add or change it.</p></div><input id="techPhotoFile" type="file" accept="image/png,image/jpeg,image/webp" capture="user" hidden><input id="techPhotoData" type="hidden" value="${esc(u.photo||'')}"></div><div class="row2"><div class="field"><label>Name</label><input name="name" value="${esc(u.name)}" ${canEdit?'':'readonly'}></div><div class="field"><label>Phone</label><input name="phone" type="tel" value="${esc(u.phone||'')}" ${canEdit?'':'readonly'}></div></div><div class="row2"><div class="field"><label>Email</label><input name="email" type="email" value="${esc(u.email||'')}" ${canManage?'':'readonly'}></div><div class="field"><label>Role</label><select name="role" ${canManage?'':'disabled'}>${[['owner','Shop Owner'],['manager','Manager'],['technician','Technician'],['service_writer','Service Writer']].map(([v,n])=>`<option value="${v}" ${u.role===v?'selected':''}>${n}</option>`).join('')}</select></div></div><div class="field"><label>Specialties</label><input name="specialties" value="${esc(u.specialties||'')}" placeholder="Diagnostics, diesel, brakes, HVAC..." ${canEdit?'':'readonly'}></div><div class="field"><label>Certifications / Training</label><textarea name="certifications" placeholder="ASE areas, EPA 609, manufacturer training..." ${canEdit?'':'readonly'}>${esc(u.certifications||'')}</textarea></div><div class="field"><label>About This Technician</label><textarea name="bio" placeholder="Experience, services, or a short introduction..." ${canEdit?'':'readonly'}>${esc(u.bio||'')}</textarea></div>${canEdit?'<button class="btn btn-primary btn-wide">Save Technician Profile</button>':''}</form>`);
+  modal('Technician Profile',`<form id="techProfileForm" data-user="${u.id}"><div class="tech-profile-photo"><button type="button" class="tech-profile-avatar" ${self?'data-action="choose-tech-photo"':'disabled'}>${u.photo?`<img id="techPhotoPreview" src="${esc(u.photo)}" alt="${esc(u.name)}">`:`<span id="techPhotoPreview">${ic('camera')}</span>`}</button><div><b>${esc(u.name)}</b><p class="small muted">${self?'Tap the picture to add or change it.':'Technicians manage their own profile photo.'}</p></div><input id="techPhotoFile" type="file" accept="image/png,image/jpeg,image/webp" capture="user" hidden><input id="techPhotoData" type="hidden" value="${esc(u.photo||'')}"></div><div class="row2"><div class="field"><label>Name</label><input name="name" value="${esc(u.name)}" ${canEdit?'':'readonly'}></div><div class="field"><label>Phone</label><input name="phone" type="tel" value="${esc(u.phone||'')}" ${canEdit?'':'readonly'}></div></div><div class="row2"><div class="field"><label>Email</label><input name="email" type="email" value="${esc(u.email||'')}" readonly><p class="small muted">Login email is managed through the account, not the profile.</p></div><div class="field"><label>Role</label><select name="role" ${canManage?'':'disabled'}>${[['owner','Shop Owner'],['manager','Manager'],['technician','Technician'],['service_writer','Service Writer']].map(([v,n])=>`<option value="${v}" ${u.role===v?'selected':''}>${n}</option>`).join('')}</select></div></div><div class="field"><label>Specialties</label><input name="specialties" value="${esc(u.specialties||'')}" placeholder="Diagnostics, diesel, brakes, HVAC..." ${canEdit?'':'readonly'}></div><div class="field"><label>Certifications / Training</label><textarea name="certifications" placeholder="ASE areas, EPA 609, manufacturer training..." ${canEdit?'':'readonly'}>${esc(u.certifications||'')}</textarea></div><div class="field"><label>About This Technician</label><textarea name="bio" placeholder="Experience, services, or a short introduction..." ${canEdit?'':'readonly'}>${esc(u.bio||'')}</textarea></div>${canEdit?'<button class="btn btn-primary btn-wide">Save Technician Profile</button>':''}</form>`);
 }
 
 function timeClock(){
@@ -776,6 +776,39 @@ function bind(){
 document.addEventListener('click',e=>{
   const reportFilter=e.target.closest?.('[data-report-filter]');
   if(reportFilter){e.preventDefault();reports(reportFilter.dataset.reportFilter);return;}
+  if(e.target.closest?.('[data-action="text-intake"]')){
+    e.preventDefault();
+    const shop=currentShop();
+    if(!shop?.slug)return toast('Open a shop before using the intake link.','bad');
+    const input=document.getElementById('intakeTextPhone');
+    const phone=input.value.trim().replace(/[\s().-]/g,'');
+    if(!/^\+?\d{7,15}$/.test(phone)){
+      input.focus();
+      return toast('Choose a customer number or enter a phone number.','bad');
+    }
+    const message='Please fill out my intake form at this address: '+intakeUrl(shop);
+    if(/Android/i.test(navigator.userAgent)){
+      const chooseInPage=()=>{
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML='<h3>Choose a messaging app</h3><div class="btn-row"><a class="btn btn-primary" data-messages>Messages</a><a class="btn btn-soft" data-voice>Google Voice</a><button type="button" class="btn btn-soft">Cancel</button></div>';
+        dialog.querySelector('[data-messages]').href='sms:'+phone+'?body='+encodeURIComponent(message);
+        dialog.querySelector('[data-voice]').href='intent:'+phone+'#Intent;scheme=smsto;action=android.intent.action.SENDTO;package=com.google.android.apps.googlevoice;S.sms_body='+encodeURIComponent(message)+';end';
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      };
+      const cap=window.Capacitor;
+      if(cap?.isPluginAvailable?.('NativeDictation')){
+        const plugin=cap.Plugins?.NativeDictation||cap.registerPlugin('NativeDictation');
+        plugin.chooseTextApp({phone,message}).catch(chooseInPage);
+      }else chooseInPage();
+      return;
+    }
+    const separator=/iPad|iPhone|iPod/.test(navigator.userAgent)?'&':'?';
+    location.href='sms:'+phone+separator+'body='+encodeURIComponent(message);
+    return;
+  }
   const intakeAction=e.target.closest?.('[data-action="share-intake"],[data-action="copy-intake"],[data-action="preview-intake"]');
   if(intakeAction){
     e.preventDefault();
@@ -832,7 +865,13 @@ const qs=new URLSearchParams(location.search);
 const intakeSlug=pathIntakeSlug()||qs.get('intake');
 if(intakeSlug){
   const s=Object.values(db.shops).find(x=>x.slug===intakeSlug);
-  if(s) publicIntake(s); else publicMessage('Shop intake link not found','Ask the mechanic/shop to send a new intake link.');
+  if(s) publicIntake(s); else {
+    publicMessage('Shop intake link not found','Search for the shop that sent you or ask your mechanic for a fresh link.');
+    const link=document.createElement('a');
+    link.href='/?findShop=1';
+    link.textContent='Find my shop';
+    ROOT.querySelector('.customer-body').append(link);
+  }
 } else if(qs.get('estimate')){
   try{const data=JSON.parse(decodeURIComponent(escape(atob(qs.get('estimate')))));estimatePage(data);}catch{publicMessage('Estimate link not found','Ask the shop to send a new estimate link.');}
 } else {
