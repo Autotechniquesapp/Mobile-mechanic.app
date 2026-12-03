@@ -25,6 +25,7 @@ async function sync(force=false,showMessage=false){
   syncing=true;updateSyncButtons(true);
   try{
     const data=await invoke('square-sync',{action:'sync_all'});
+    await window.MobileMechanicRefreshJobStatuses?.();
     localStorage.setItem(`${SYNC_KEY}${sid}`,String(Date.now()));
     if(showMessage){const customers=data.customers?.local??0,payments=data.payments?.completed??0;toast(`Square synced: ${customers} app customers sent to Square and ${payments} completed payments.`,`good`);}
     await Promise.all([renderDashboardSummary(true),renderProcessorStatus(data.status)]);
@@ -63,18 +64,19 @@ async function loadInvoiceRows(){
   if(customerIds.length){const result=await sb.from('customers').select('id,name').eq('shop_id',sid).in('id',customerIds);if(!result.error)customers=result.data||[];}
   const customerNames=new Map(customers.map(row=>[String(row.id),row.name]));
   const rows=mirror.map(row=>{
+    const localInvoice=localById.get(String(row.local_invoice_id||''));
     const matchedPayments=paymentsByInvoice.get(String(row.local_invoice_id||''))||paymentsByOrder.get(String(row.external_order_id||''))||[];
     return {source:'mirror',localId:row.local_invoice_id||null,externalId:row.external_invoice_id,externalOrderId:row.external_order_id||null,
     jobId:localById.get(String(row.local_invoice_id||''))?.job_id||null,invoiceNumber:row.invoice_number||'',customerName:customerNames.get(String(row.local_customer_id||''))||'',
-    status:String(row.status||'DRAFT').toUpperCase(),total:Number(row.total||0),paid:Number(row.paid||0),
-    balance:Number(row.balance||0),refundable:matchedPayments.reduce((sum,payment)=>sum+payment.refundable,0),payments:matchedPayments,
+    status:String(localInvoice?.status==='paid'?'PAID':Number(localInvoice?.processor_metadata?.received_payment_total)>0?localInvoice.status:row.status||'DRAFT').toUpperCase(),total:Number(row.total||0),paid:Number(localInvoice?.processor_metadata?.total_paid??row.paid??0),
+    balance:Number(localInvoice?.processor_metadata?.remaining_calculated??row.balance??0),refundable:matchedPayments.reduce((sum,payment)=>sum+payment.refundable,0),payments:matchedPayments,
     url:safeSquareUrl(row.public_url),updatedAt:row.provider_updated_at||row.updated_at};
   });
   for(const row of local){
     if(mirroredLocal.has(String(row.id))||mirroredExternal.has(String(row.processor_metadata?.square_invoice_id||row.processor_payment_id||'')))continue;
     const paid=Number(row.processor_metadata?.total_paid||0),total=Number(row.total||0);
     rows.push({source:'local',localId:row.id,externalId:row.processor_payment_id||row.processor_metadata?.square_invoice_id||null,
-      jobId:row.job_id||null,invoiceNumber:row.processor_metadata?.square_invoice_number||'',customerName:'',status:String(row.processor_status||row.status||'DRAFT').toUpperCase(),
+      jobId:row.job_id||null,invoiceNumber:row.processor_metadata?.square_invoice_number||'',customerName:'',status:String(row.status==='paid'?'PAID':Number(row.processor_metadata?.received_payment_total)>0?row.status:row.processor_status||row.status||'DRAFT').toUpperCase(),
       total,paid,balance:Math.max(0,Number(row.processor_metadata?.remaining_calculated??(total-paid))),refundable:0,payments:[],
       url:safeSquareUrl(row.processor_payment_url||row.payment_links?.square),updatedAt:row.created_at});
   }
@@ -93,19 +95,21 @@ async function renderDashboardSummary(force=false){
 }
 
 function invoiceRow(row){
-  const title=row.invoiceNumber?`Invoice #${esc(row.invoiceNumber)}`:'Square invoice';
+  const notInSquare=row.status==='DRAFT'&&row.source==='local'&&!row.externalId;
+  const title=notInSquare?'App draft — not yet in Square':row.invoiceNumber?`Invoice #${esc(row.invoiceNumber)}`:'Square invoice';
   const job=context().shop?.jobs?.find(item=>String(item.id)===String(row.jobId));
   const customerName=row.customerName||job?.customerName||'';
   const customer=customerName?`<small>${esc(customerName)}</small>`:'';
   const actions=[];
   if(job){actions.push(`<button class="btn btn-soft" data-square-open-job="${esc(job.id)}">Open Job</button>`);if(String(job.status).toLowerCase()!=='completed')actions.push(`<button class="btn btn-green" data-action="complete-job" data-job="${esc(job.id)}">Complete Job</button>`);else actions.push('<span class="badge green">Job completed · balance still due</span>');actions.push(`<button class="btn btn-danger" data-action="delete-job" data-job="${esc(job.id)}">Delete Job</button>`);}
-  if(row.url)actions.push(`<button class="btn btn-primary" data-square-open-url="${esc(row.url)}">Open Invoice</button>`,`<button class="btn btn-soft" data-square-share-url="${esc(row.url)}">Share Payment Link</button>`);
-  else actions.push('<button class="btn btn-soft" data-square-dashboard>Open Square</button>');
-  if(row.localId&&row.status==='DRAFT')actions.push(`<button class="btn btn-primary" data-square-publish="${esc(row.localId)}">Publish After Review</button>`);
+  if(row.url)actions.push(`<button class="btn btn-primary" data-square-open-url="${esc(row.url)}" data-contract-invoice="${esc(row.localId||'')}">Open Invoice</button>`,`<button class="btn btn-soft" data-square-share-url="${esc(row.url)}" data-contract-invoice="${esc(row.localId||'')}">Share Payment Link</button>`);
+  else if(!notInSquare)actions.push('<button class="btn btn-soft" data-square-dashboard>Open Square</button>');
+  if(notInSquare)actions.push(`<button class="btn btn-primary" data-square-create-draft="${esc(row.localId)}">Save Draft in Square</button>`);
+  else if(row.localId&&row.status==='DRAFT')actions.push(`<button class="btn btn-primary" data-square-publish="${esc(row.localId)}">Publish After Review</button>`);
   if(['UNPAID','PARTIALLY_PAID','PAYMENT_PENDING','SCHEDULED','SENT','DEPOSIT_DUE'].includes(row.status)&&(row.localId||row.externalId))actions.push(`<button class="btn btn-danger" data-square-cancel="${esc(row.localId||'')}" data-square-external-id="${esc(row.externalId||'')}">Cancel Invoice</button>`);
-  if(row.status==='DRAFT'&&(row.localId||row.externalId))actions.push(`<button class="btn btn-danger" data-square-delete-draft="${esc(row.localId||'')}" data-square-external-id="${esc(row.externalId||'')}">Delete Draft</button>`);
+  if(!notInSquare&&row.status==='DRAFT'&&(row.localId||row.externalId))actions.push(`<button class="btn btn-danger" data-square-delete-draft="${esc(row.localId||'')}" data-square-external-id="${esc(row.externalId||'')}">Delete Draft</button>`);
   if(row.localId&&row.refundable>0)actions.push(`<button class="btn btn-soft" data-square-refund="${esc(row.localId)}" data-square-refundable="${Math.max(0,row.refundable).toFixed(2)}">Refund</button>`);
-  return `<article class="square-invoice-row"><div><b>${title}</b>${customer}<small>${esc(row.status.replaceAll('_',' '))} · ${money(row.total)} total</small><strong>${money(row.paid)} paid · ${money(row.balance)} remaining</strong></div><div class="square-invoice-actions">${actions.join('')}</div></article>`;
+  return `<article class="square-invoice-row"><div><b>${title}</b>${customer}${notInSquare?'<small>Saved in AutoTechniques only. Save Draft in Square creates an unsent Square invoice.</small>':''}<small>${esc(row.status.replaceAll('_',' '))} · ${money(row.total)} total</small><strong>${money(row.paid)} paid · ${money(row.balance)} remaining</strong></div><div class="square-invoice-actions">${actions.join('')}</div></article>`;
 }
 function paymentRow(row){const when=row.paidAt?new Date(row.paidAt).toLocaleString():'Date unavailable',net=Math.max(0,row.amount-row.refunded),details=[`${money(net)} after refunds`,row.tip>0?`${money(row.tip)} tip`:null,row.fee>0?`${money(row.fee)} Square fee`:null].filter(Boolean).join(' · '),receipt=row.receiptUrl?`<button class="btn btn-soft" data-square-open-url="${esc(row.receiptUrl)}">View Receipt</button>`:'';return `<article class="square-invoice-row"><div><b>${money(row.amount)} payment</b><small>${esc(when)} · ${esc(row.status.replaceAll('_',' '))}</small><strong>${esc(details)}</strong></div>${receipt?`<div class="square-invoice-actions">${receipt}</div>`:''}</article>`;}
 async function openInvoices(){
@@ -119,8 +123,9 @@ async function refreshInvoiceModal(){
   const list=document.querySelector('[data-square-invoice-list]');if(!list)return;
   try{const {open,drafts,payments}=await loadInvoiceRows();
     document.querySelectorAll('[data-square-invoice-tab]').forEach(button=>{const active=button.dataset.squareInvoiceTab===invoiceTab;button.setAttribute('aria-pressed',String(active));button.className=`btn ${active?'btn-primary':'btn-soft'}`;});
-    const rows=invoiceTab==='drafts'?drafts:invoiceTab==='payments'?payments.slice(0,20):open;
-    const heading=invoiceTab==='drafts'?'DRAFTS — NOT SENT':invoiceTab==='payments'?'RECENT SQUARE PAYMENTS':'UNPAID CUSTOMER INVOICES';
+    const unsynced=drafts.filter(row=>row.source==='local'&&!row.externalId);
+    const rows=invoiceTab==='drafts'?drafts:invoiceTab==='payments'?payments.slice(0,20):[...unsynced,...open];
+    const heading=invoiceTab==='drafts'?'DRAFTS — NOT SENT':invoiceTab==='payments'?'RECENT SQUARE PAYMENTS':unsynced.length?'APP DRAFTS + UNPAID CUSTOMER INVOICES':'UNPAID CUSTOMER INVOICES';
     list.innerHTML=`<div class="square-list-heading"><b>${heading}</b><span>${rows.length}</span></div>${rows.map(invoiceTab==='payments'?paymentRow:invoiceRow).join('')||'<div class="square-empty">No '+(invoiceTab==='drafts'?'Square drafts':invoiceTab==='payments'?'synchronized Square payments':'unpaid customer invoices')+'.</div>'}`;}
 
   catch(error){list.innerHTML=`<div class="alert bad">${esc(error.message||'Could not load Square invoices.')}</div>`;}
@@ -166,8 +171,18 @@ document.addEventListener('click',async event=>{
   if(event.target.closest?.('[data-square-close]')||event.target.matches?.('[data-square-invoices-modal]')){event.preventDefault();closeInvoices();return;}
   if(event.target.closest?.('[data-square-sync-now]')){event.preventDefault();await sync(true,true);if(modalOpen)await refreshInvoiceModal();return;}
   if(event.target.closest?.('[data-square-dashboard]')){event.preventDefault();window.open('https://squareup.com/dashboard/sales/invoices','_blank','noopener');return;}
+  const contractLink=event.target.closest?.('[data-square-open-url],[data-square-share-url]');if(contractLink&&window.MobileMechanicRepairContract?.required()){event.preventDefault();try{await window.MobileMechanicRepairContract.show(contractLink.dataset.contractInvoice);}catch(e){toast(e.message,'bad');}return;}
   const link=event.target.closest?.('[data-square-open-url]');if(link){event.preventDefault();window.open(link.dataset.squareOpenUrl,'_blank','noopener');return;}
   const share=event.target.closest?.('[data-square-share-url]');if(share){event.preventDefault();const url=share.dataset.squareShareUrl||'';try{if(navigator.share)await navigator.share({title:'Square invoice',text:'Here is your repair invoice and secure payment link.',url});else{await navigator.clipboard.writeText(url);toast('Square payment link copied.','good');}}catch(error){if(error?.name!=='AbortError')toast('Could not share the Square payment link.','bad');}return;}
+  const create=event.target.closest?.('[data-square-create-draft]');
+  if(create){
+    event.preventDefault();if(create.disabled||!create.dataset.squareCreateDraft)return;
+    if(!confirm('Create an UNSENT draft invoice in Square? Nothing will be emailed or charged.'))return;
+    create.disabled=true;
+    try{const data=await invoiceAction('create_draft',create.dataset.squareCreateDraft,{deposit_amount:0,balance_days_until_due:365});if(data)toast('Invoice saved in Square Drafts. Not sent to customer.','good');}
+    finally{if(create.isConnected)create.disabled=false;}
+    return;
+  }
   const publish=event.target.closest?.('[data-square-publish]');if(publish){event.preventDefault();if(!confirm('Publish this Square draft and make it payable? This does not automatically email or text the customer; share the payment link after publishing.'))return;const data=await invoiceAction('publish',publish.dataset.squarePublish);if(data)toast('Square invoice published. Share its payment link with the customer.','good');return;}
   const balanceDue=event.target.closest?.('[data-square-balance-due]');if(balanceDue){event.preventDefault();if(!confirm('Make the remaining Square balance due now? Use this when the work is complete.'))return;const data=await invoiceAction('balance_due',balanceDue.dataset.squareBalanceDue);if(data)toast('The Square final balance is now due.','good');return;}
   const tab=event.target.closest?.('[data-square-invoice-tab]');if(tab){event.preventDefault();invoiceTab=tab.dataset.squareInvoiceTab;await refreshInvoiceModal();return;}
@@ -189,3 +204,5 @@ setInterval(()=>{if(document.visibilityState==='visible'&&['dashboard','settings
 setTimeout(mount,900);
 window.MobileMechanicSquareSync={sync,openInvoices,refreshDashboard:renderDashboardSummary,requestFinalBalances};
 })();
+
+

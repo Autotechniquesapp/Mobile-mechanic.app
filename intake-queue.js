@@ -247,7 +247,7 @@ function intakeCard(i){
   return `<div class="list-item" style="align-items:flex-start">
     <div class="list-icon">📥</div>
     <div class="list-main">
-      <h3 style="margin:0 0 5px">${esc(i.customer_name||'Customer')}</h3>
+      <h3 style="margin:0 0 5px" role="link" tabindex="0" class="record-link" data-record-submission="${esc(i.id)}">${esc(i.customer_name||'Customer')}</h3>
       <div style="display:grid;gap:3px;margin-bottom:10px">
         <div><b>Phone:</b> ${intakePhoneMarkup(i.phone)}</div>
         <div><b>Received:</b> ${esc(intakeReceivedText(i.created_at).replace(/^Intake received:\s*/,''))}</div>
@@ -260,13 +260,14 @@ function intakeCard(i){
         ${vehicle.details.length?`<div class="small muted" style="margin-top:3px">${vehicle.details.map(esc).join(' • ')}</div>`:''}
       </div>
       <div style="margin-bottom:8px"><b>Customer states:</b><br>${esc(i.customer_states||'No complaint entered')}</div>
+      ${window.MobileMechanicRepairVideos?.markup(i)||''}
       <div style="padding:9px;border:1px solid #39434e;border-radius:9px">
         <b>Requested Date & Time</b>
         <div style="margin-top:4px">${esc(i.availability||'No requested date or time')}</div>
         ${when?`<div class="small muted" style="margin-top:3px">${esc(intakeReceivedText(i.created_at))}</div>`:''}
         <button class="btn btn-primary" style="margin-top:9px" data-convert-intake-calendar="${esc(i.id)}" data-calendar-start="${esc(calendarStartHint(i.availability||''))}">📅 Add to Calendar</button>
       </div>
-      <div class="list-actions" style="margin-top:10px"><button class="btn btn-primary" data-convert-intake="${esc(i.id)}">Convert to Job</button><button class="btn btn-soft" data-close-intake="${esc(i.id)}">Close Intake</button></div>
+      <div class="list-actions" style="margin-top:10px"><button type="button" class="btn btn-soft" data-close-intake-modal>Close for Now</button><button type="button" class="btn btn-soft" data-delete-intake="${esc(i.id)}">Delete Intake</button></div>
     </div>
   </div>`;
 }
@@ -277,7 +278,7 @@ async function openQueue(){
     renderQueueButton(items.length);
     document.querySelector('.modal-backdrop')?.remove();
     const d=document.createElement('div');d.className='modal-backdrop';d.dataset.intakeQueueModal='1';
-    d.innerHTML=`<div class="modal" style="max-width:880px"><div class="modal-head"><div><h2>Customer Intake Queue</h2><p class="small muted" style="margin:3px 0 0">Review the customer details, vehicle, concern, and requested appointment before converting it to a job.</p></div><button class="close-btn" data-close-intake-modal>×</button></div><div class="list">${items.length?items.map(intakeCard).join(''):'<div class="customer-card" style="text-align:center"><h3>No waiting intakes</h3><p class="muted">New customer link submissions will appear here.</p></div>'}</div></div>`;
+    d.innerHTML=`<div class="modal" style="max-width:880px"><div class="modal-head"><div><h2>Customer Intake Queue</h2><p class="small muted" style="margin:3px 0 0">Review the customer details, vehicle, concern, and requested appointment before adding it to the calendar. Close for Now keeps the intake waiting.</p></div><button class="close-btn" data-close-intake-modal>×</button></div><div class="list">${items.length?items.map(intakeCard).join(''):'<div class="customer-card" style="text-align:center"><h3>No waiting intakes</h3><p class="muted">New customer link submissions will appear here.</p></div>'}</div></div>`;
     document.body.appendChild(d);
     mountIntakePartsMaps();
   }catch(err){notice(err.message||'Could not open intake queue.','bad');}
@@ -351,18 +352,37 @@ async function alignRepeatCustomerIdentity(intakeId){
   return true;
 }
 
+async function saveIntakeAppointment(jobId,startValue){
+  if(!startValue)return null;
+  const start=new Date(startValue);
+  if(Number.isNaN(start.getTime()))throw new Error('Choose a valid appointment time.');
+  const sid=shopId();
+  const {data:jobs,error:readError}=await sb.rpc('get_my_shop_jobs',{p_shop_id:sid});
+  if(readError)throw readError;
+  const job=jobs?.find(row=>row.id===jobId);
+  if(!job)throw new Error('This job is unavailable in the selected shop.');
+  // A retry must not move an appointment already saved for this intake.
+  if(job.scheduled_start_at)return job.scheduled_start_at;
+  const minutes=Math.max(.25,Number(job.estimated_labor_hours||1))*60+Number(job.travel_minutes||0)+Number(job.buffer_minutes??15);
+  const {data,error}=await sb.from('jobs').update({scheduled_start_at:start.toISOString(),scheduled_end_at:new Date(start.getTime()+minutes*60000).toISOString(),status:'scheduled'}).eq('id',jobId).eq('shop_id',sid).is('scheduled_start_at',null).select('id');
+  if(error)throw error;
+  if(!data?.length)throw new Error('The appointment changed. Refresh and check its scheduled time.');
+  return start.toISOString();
+}
+
 async function convertIntakeToCalendar(id,button){
   if(!id||button?.disabled)return;
   const original=button.textContent;
-  button.disabled=true;button.textContent='Opening Calendar…';
+  button.disabled=true;button.textContent='Adding to Calendar…';
   try{
     await alignRepeatCustomerIdentity(id);
     const {data,error}=await sb.rpc('convert_intake_to_job',{p_intake_id:id});
     if(error)throw error;
+    const scheduledStart=await saveIntakeAppointment(data,button.dataset.calendarStart||'');
     await carryWorkupToJob(id,data);
     const c=cache();
     if(c.session){c.session.activeJobId=data;localStorage.setItem(DBKEY,JSON.stringify(c));}
-    localStorage.setItem('mobile_mechanic_pending_calendar_schedule',JSON.stringify({jobId:data,start:button.dataset.calendarStart||'',createdAt:Date.now()}));
+    localStorage.setItem('mobile_mechanic_pending_calendar_schedule',JSON.stringify({jobId:data,start:scheduledStart||'',saved:!!scheduledStart,createdAt:Date.now()}));
     document.querySelector('.modal-backdrop')?.remove();
     location.hash='#calendar';
     location.reload();
@@ -383,13 +403,17 @@ async function convertIntake(id,button){
   }catch(err){button.disabled=false;button.textContent='Convert to Job';notice(err.message||'Could not convert intake.','bad');}
 }
 
-async function closeIntake(id,button){
+async function deleteIntake(id,button){
+  const sid=shopId();
+  if(!id||!sid||button.disabled)return;
+  if(!confirm('Permanently delete this intake? This cannot be undone. To keep it for later, choose Cancel and use Close for Now.'))return;
   button.disabled=true;
   try{
-    const {error}=await sb.from('intake_submissions').update({status:'closed',updated_at:new Date().toISOString()}).eq('id',id).eq('shop_id',shopId());
+    const {data,error}=await sb.from('intake_submissions').delete().eq('id',id).eq('shop_id',sid).eq('status','new').select('id');
     if(error)throw error;
-    notice('Intake closed.','good');await openQueue();await injectDashboardQueue(true);
-  }catch(err){button.disabled=false;notice(err.message||'Could not close intake.','bad');}
+    if(!data?.length)throw new Error('This intake changed or could not be deleted. Refresh and try again.');
+    notice('Intake deleted.','good');await openQueue();await injectDashboardQueue(true);
+  }catch(err){button.disabled=false;notice(err.message||'Could not delete intake.','bad');}
 }
 
 function startRealtimeIntakeAlerts(){
@@ -420,11 +444,11 @@ document.addEventListener('pointerdown',armAudibleAlerts,{once:true,capture:true
 document.addEventListener('keydown',armAudibleAlerts,{once:true,capture:true});
 document.addEventListener('click',e=>{
   const q=e.target.closest('[data-production-intake-queue]');if(q){e.preventDefault();openQueue();return;}
-  const close=e.target.closest('[data-close-intake-modal]');if(close){document.querySelector('.modal-backdrop')?.remove();return;}
+  const close=e.target.closest('[data-close-intake-modal],[data-close-intake]');if(close){e.preventDefault();document.querySelector('[data-intake-queue-modal]')?.remove();return;}
+  const del=e.target.closest('[data-delete-intake]');if(del){e.preventDefault();deleteIntake(del.dataset.deleteIntake,del);return;}
   const retry=e.target.closest('[data-retry-intake-ai]');if(retry){e.preventDefault();retryAiWorkup(retry.dataset.retryIntakeAi,retry);return;}
   const calendar=e.target.closest('[data-convert-intake-calendar]');if(calendar){e.preventDefault();convertIntakeToCalendar(calendar.dataset.convertIntakeCalendar,calendar);return;}
   const convert=e.target.closest('[data-convert-intake]');if(convert){e.preventDefault();convertIntake(convert.dataset.convertIntake,convert);return;}
-  const closeItem=e.target.closest('[data-close-intake]');if(closeItem){e.preventDefault();closeIntake(closeItem.dataset.closeIntake,closeItem);return;}
 },true);
 
 let scheduled=false;
@@ -447,3 +471,4 @@ setTimeout(()=>{refreshQueueOnResume();startVisiblePolling();},250);
   s.src='intake-repair.js?v=20260914-share-card1';
   document.head.appendChild(s);
 })();
+

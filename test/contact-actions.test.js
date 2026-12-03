@@ -116,3 +116,4 @@ test('existing numeric call link also opens a choice to call or text', async () 
   assert.ok(document.querySelector('[data-mma-contact-picker]'));
   dom.window.close();
 });
+

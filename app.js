@@ -179,19 +179,19 @@ function pageTitle(title,sub='',back='dashboard'){
 }
 
 function login(){
-  ROOT.innerHTML = `<section class="hercules-landing"><header><div class="hercules-brand"><span>${ic('wrench')}</span><b>Mobile Mechanic AI</b></div><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button></header><main><div class="hercules-mark">${ic('wrench')}</div><h1>The AI-Powered<br>Mobile Mechanic Platform</h1><p>Customer sends their info. AI preps you before arrival. You verify onsite by voice. The app handles the rest.</p><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button><div class="hercules-features"><div>${ic('brain')}<span>AI Pre-Workup</span></div><div>${ic('shield')}<span>Customer Intake</span></div><div>${ic('wrench')}<span>Voice Findings</span></div><div>${ic('clock')}<span>Smart Scheduling</span></div></div></main><footer>© 2026 Mobile Mechanic AI — Built for professional technicians</footer><div class="landing-login" aria-hidden="true"><div class="auth-card"><button class="landing-close" data-action="hide-login" aria-label="Close">×</button><div class="auth-logo"><div class="hercules-mark">${ic('wrench')}</div><h2>Sign in</h2><p>Access your Mobile Mechanic AI shop</p></div><div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="you@yourshop.com"></div><div class="field"><label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password"></div><button class="btn btn-primary btn-wide" data-action="login">Sign In</button><div class="auth-split">or</div><button class="btn btn-soft btn-wide" data-route="signup">Create Shop Account — 60 Day Trial</button></div></div></section>`;
+  ROOT.innerHTML = `<section class="hercules-landing"><header><div class="hercules-brand"><span>${ic('wrench')}</span><b>Mobile Mechanic AI</b></div><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button></header><main><div class="hercules-mark">${ic('wrench')}</div><h1>The AI-Powered<br>Mobile Mechanic Platform</h1><p>Customer sends their info. AI preps you before arrival. You verify onsite by voice. The app handles the rest.</p><button class="btn btn-primary" data-action="show-login">${ic('send')} Sign In</button><div class="hercules-features"><div>${ic('brain')}<span>AI Pre-Workup</span></div><div>${ic('shield')}<span>Customer Intake</span></div><div>${ic('wrench')}<span>Voice Findings</span></div><div>${ic('clock')}<span>Smart Scheduling</span></div></div></main><footer>© 2026 Mobile Mechanic AI — Built for professional technicians</footer><div class="landing-login" aria-hidden="true"><div class="auth-card"><button class="landing-close" data-action="hide-login" aria-label="Close">×</button><div class="auth-logo"><div class="hercules-mark">${ic('wrench')}</div><h2>Sign in</h2><p>Access your Mobile Mechanic AI shop</p></div><div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="you@yourshop.com"></div><div class="field"><label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password"></div><button class="btn btn-primary btn-wide" data-action="login">Sign In</button><div class="auth-split">or</div><button class="btn btn-soft btn-wide" data-route="signup">Create Shop Account</button></div></div></section>`;
   bind();
 }
 
 function signup(){
-  ROOT.innerHTML = `<section class="auth-screen"><form class="auth-card" id="signupForm"><div class="page-title"><button type="button" class="back-btn" data-route="login">‹</button><div><h2>Create Shop Account</h2><p>Start the 60-day free trial. No charge today.</p></div></div>
+  ROOT.innerHTML = `<section class="auth-screen"><form class="auth-card" id="signupForm"><div class="page-title"><button type="button" class="back-btn" data-route="login">‹</button><div><h2>Create Shop Account</h2><p>Set up your shop and choose a monthly plan.</p></div></div>
   <div class="field"><label>Business / Shop Name</label><input name="shopName" required placeholder="Your shop name"></div>
   <div class="row2"><div class="field"><label>Owner Name</label><input name="ownerName" required></div><div class="field"><label>Phone</label><input name="phone" type="tel"></div></div>
   <div class="field"><label>Owner Login Email</label><input name="email" type="email" required autocomplete="username"></div>
   <div class="field"><label>Password</label><input name="password" type="password" minlength="8" required autocomplete="new-password"></div>
-  <div class="eyebrow">Choose plan after trial</div><div class="plan-cards">${Object.entries(plans).map(([k,p],idx)=>`<label class="plan-card"><input type="radio" name="plan" value="${k}" ${idx===1?'checked':''}><b>${p.name}</b><strong>${money(p.price)}<small>/mo</small></strong><span>${p.label}<br>Up to ${p.seats} user${p.seats>1?'s':''}</span></label>`).join('')}</div>
+  <div class="eyebrow">Choose your plan</div><div class="plan-cards">${Object.entries(plans).map(([k,p],idx)=>`<label class="plan-card"><input type="radio" name="plan" value="${k}" ${idx===1?'checked':''}><b>${p.name}</b><strong>${money(p.price)}<small>/mo</small></strong><span>${p.label}<br>Up to ${p.seats} user${p.seats>1?'s':''}</span></label>`).join('')}</div>
   <label class="list-item" style="align-items:center"><input name="terms" type="checkbox" required><div class="list-main"><b>Subscription & platform terms</b><p>I understand billing is recurring after the trial when activated, payments are generally non-refundable except where required by law, and AI is an assistive tool only.</p></div></label>
-  <button class="btn btn-primary btn-wide" type="submit" style="margin-top:12px">Create Shop & Start Trial</button></form></section>`;
+  <button class="btn btn-primary btn-wide" type="submit" style="margin-top:12px">Create Shop Account</button></form></section>`;
   bind();
 }
 
@@ -293,7 +293,7 @@ function sendIntake(){
   const s=currentShop();
   const url=intakeUrl(s);
   const content=`${pageTitle('Customer Intake Link','Every submission is tied to this shop only.')}
-  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="btn-row"><button class="btn btn-primary" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
+  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="field"><label for="intakeTextPhone">Customer phone number</label><input id="intakeTextPhone" type="tel" list="intakeTextCustomers" placeholder="Choose or enter a number" autocomplete="off"><datalist id="intakeTextCustomers">${(s.customers || []).filter(customer => customer.phone).map(customer => `<option value="${esc(customer.phone)}">${esc(customer.name || customer.phone)}</option>`).join('')}</datalist></div><div class="btn-row"><button type="button" class="btn btn-primary" data-action="text-intake">Create a text</button><button class="btn btn-soft" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
   <section class="card card-pad" style="margin-top:10px"><div class="card-title">SHOP IDENTITY CONNECTION</div><div class="section-note">The URL uses the shop slug for routing, while production records use immutable shop ID <b>${esc(s.id)}</b>.</div><div class="divider"></div><div class="list-item"><div class="list-icon">${ic('shield')}</div><div class="list-main"><b>Customer sees ${esc(s.name)}</b><p>Shop name, logo, phone, and customer intake are connected automatically.</p></div></div><div class="list-item"><div class="list-icon">${ic('users')}</div><div class="list-main"><b>Submission stays inside this shop</b><p>Production tenant security will enforce shop_id on every customer, vehicle, job, invoice, and file.</p></div></div></section>`;
   shopShell(content,'customers');
 }
@@ -301,10 +301,10 @@ function sendIntake(){
 function customers(){
   const s=currentShop();
   const customerList=combinedCustomers(s);
-  const content=`${pageTitle('Customers',`${customerList.length} customers • repeat visits stay together`)}<section class="card card-pad"><div class="btn-row"><button class="btn btn-primary" data-route="new-intake">${ic('user')} New Customer</button><button class="btn btn-soft" data-route="send-intake">${ic('send')} Send Intake</button></div><div class="divider"></div><div class="field"><label for="customerSearch">Search customers</label><input id="customerSearch" type="search" placeholder="Name, phone, or email" autocomplete="off"></div><p id="customerSearchCount" class="muted small" aria-live="polite"></p><div class="list" id="customerSearchList">${customerList.map(c=>{const vehicles=c.vehicles||[],visits=customerJobsFor(s,c);return `<div class="list-item" role="button" tabindex="0" data-open-customer-intake="${c.id}"><div class="list-icon">${ic('user')}</div><div class="list-main"><b>${esc(c.name)}</b><p>${esc(c.phone||'')} • ${esc(c.email||'No email')}<br><strong>${vehicles.length} vehicle${vehicles.length===1?'':'s'} • ${visits.length} visit${visits.length===1?'':'s'}</strong><br>${vehicles.map(v=>esc(vehicleText(v)||'Vehicle details pending')).join('<br>')||'No vehicles'}</p><div class="list-actions"><button class="btn btn-soft" data-action="add-vehicle" data-customer="${c.id}">Add Vehicle</button><button class="btn btn-soft" data-action="customer-history" data-customer="${c.id}">Combined History</button></div></div></div>`;}).join('')||'<div class="muted">No customers yet.</div>'}</div></section>`;
+  const content=`${pageTitle('Customers',`${customerList.length} customers • repeat visits stay together`)}<section class="card card-pad"><div class="field"><label for="customerSearch">Search customers by name or phone number</label><input id="customerSearch" type="search" placeholder="Search by name or phone number" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="customerSearchList"></div><div class="btn-row"><button class="btn btn-primary" data-route="new-intake">${ic('user')} New Customer</button><button class="btn btn-soft" data-route="send-intake">${ic('send')} Send Intake</button></div><p id="customerSearchCount" class="muted small" aria-live="polite"></p><div class="list" id="customerSearchList">${customerList.map(c=>{const vehicles=c.vehicles||[],visits=customerJobsFor(s,c);return `<div class="list-item" role="button" tabindex="0" data-open-customer-intake="${c.id}"><div class="list-icon">${ic('user')}</div><div class="list-main"><b>${esc(c.name)}</b><p>${esc(c.phone||'')} • ${esc(c.email||'No email')}<br><strong>${vehicles.length} vehicle${vehicles.length===1?'':'s'} • ${visits.length} visit${visits.length===1?'':'s'}</strong><br>${vehicles.map(v=>esc(vehicleText(v)||'Vehicle details pending')).join('<br>')||'No vehicles'}</p><div class="list-actions"><button class="btn btn-soft" data-action="add-vehicle" data-customer="${c.id}">Add Vehicle</button><button class="btn btn-soft" data-action="customer-history" data-customer="${c.id}">Combined History</button></div></div></div>`;}).join('')||'<div class="muted">No customers yet.</div>'}</div></section>`;
   shopShell(content,'customers');
   const search=document.getElementById('customerSearch'),rows=[...document.querySelectorAll('#customerSearchList > [data-open-customer-intake]')],count=document.getElementById('customerSearchCount');
-  const filter=()=>{const query=search.value.trim().toLowerCase(),digits=query.replace(/\D/g,''),phoneQuery=/^[+()\d\s.-]+$/.test(query)&&digits.length>0;let shown=0;
+  const filter=()=>{const query=search.value.trim().toLowerCase().replace(/\s+/g,' '),rawDigits=query.replace(/\D/g,''),digits=rawDigits.replace(/^1(?=\d{10}$)/,''),phoneQuery=/^[+()\d\s.-]+$/.test(query)&&digits.length>0;let shown=0;
     rows.forEach((row,i)=>{const c=customerList[i],matches=!query||[c.name,c.email,c.phone].some(value=>String(value||'').toLowerCase().includes(query))||(phoneQuery&&String(c.phone||'').replace(/\D/g,'').includes(digits));row.hidden=!matches;row.style.display=matches?'':'none';if(matches)shown++;});
     count.textContent=shown?`${shown} customer${shown===1?'':'s'}`:(query?'No matching customers.':'No customers yet.');};
   search.addEventListener('input',filter);filter();
@@ -392,6 +392,7 @@ function workup(jobId){
   const causes=genericWorkup(j), est=estimateFromJob(j,s);
   const content=`${pageTitle('AI Pre-Workup','AI assists the technician; final diagnosis remains with the professional.','jobs')}
   <div class="job-banner"><div class="avatar">${esc(j.customerName.split(/\s+/).map(x=>x[0]).join('').slice(0,2))}</div><div class="job-banner-main"><b>${esc(j.customerName)} • ${esc(vehicleText(j.vehicle))}</b><p>${esc(j.complaint)}</p></div><span class="badge red">${esc(j.status)}</span></div>
+  <section class="card card-pad" data-job-service-information style="margin-top:10px"><h3>Service Information</h3><div id="jobServiceInformationRoot"></div></section>
   <section class="work-white"><div class="work-grid"><div class="work-card"><h3>Vehicle / Complaint</h3><p><b>${esc(vehicleText(j.vehicle))}</b><br>${esc(j.vehicle.engine||'Engine not entered')} • ${esc(j.vehicle.mileage||'—')} mi<br><br>${esc(j.complaint)}</p></div><div class="work-card" data-module="ai"><h3>AI Status</h3><p><b>Structured demo workup</b><br>Production AI API is not connected yet. This screen is ready for secure server-side AI responses.</p></div></div>
   <div class="work-grid" style="margin-top:8px"><div class="work-card"><h3>Likely Areas to Check</h3><div class="cause-list">${causes.map(([t,p])=>`<div class="cause"><div><b>${esc(t)}</b><div class="confidence"><i style="width:${p}%"></i></div></div><strong>${p}%</strong></div>`).join('')}</div></div><div class="work-card"><h3>Diagnostic Path</h3>${['Confirm customer symptom and conditions','Scan all relevant modules and save codes/freeze-frame','Perform visual inspection and basic power/ground checks','Test the suspected system before replacing parts','Document measurements and compare to authoritative service data'].map(x=>`<label class="diag-check"><input type="checkbox">${esc(x)}</label>`).join('')}</div></div>
   <div class="work-card" style="margin-top:8px"><h3>Good / Better / Best — Technician Reviews Before Sending</h3><div class="estimate-options">${Object.entries(est).map(([k,o])=>`<div class="estimate-card ${k}"><b>${esc(o.title)}</b><strong>${money(o.price)}</strong><p>${esc(o.summary)}</p></div>`).join('')}</div><div class="btn-row" style="margin-top:9px"><button class="btn btn-primary" data-action="save-estimate" data-job="${j.id}">${ic('money')} Save Estimate Options</button><button class="btn btn-soft" data-action="send-estimate" data-job="${j.id}">${ic('send')} Send to Customer</button><button class="btn btn-soft" data-action="single-estimate" data-job="${j.id}">Send One Option Instead</button></div></div>
@@ -399,6 +400,7 @@ function workup(jobId){
   </section>
   <div class="btn-row" style="margin-top:10px"><button class="btn btn-primary" data-route="findings">Technician Findings</button><button class="btn btn-soft" data-route="service-info">${ic('book')} Service Information</button><button class="btn btn-soft" data-route="ai-second">AI Second Opinion</button><button class="btn btn-soft" data-module="ai" data-action="ask-vehicle" data-job="${j.id}">${ic('brain')} Ask AI About This Vehicle</button></div>`;
   shopShell(content,'jobs');
+  window.MobileMechanicServiceInformation?.render(document.getElementById('jobServiceInformationRoot'),{shop:s,job:j});
 }
 
 function findings(){
@@ -665,8 +667,8 @@ function bind(){
   document.querySelectorAll('[data-action="copy-text"]').forEach(b=>b.addEventListener('click',()=>navigator.clipboard?.writeText(b.dataset.copy||'').then(()=>toast('Copied.','good'))));
 
   document.querySelector('[data-action="save-estimate"]')?.addEventListener('click',e=>{const j=jobById(e.currentTarget.dataset.job);j.estimate=estimateFromJob(j,currentShop());j.status='Estimate Ready';save();toast('Good / Better / Best saved to job.','good');});
-  document.querySelectorAll('[data-action="schedule-job"]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const j=jobById(b.dataset.job);if(!j)return;modal('Schedule Job',`${schedulePickerMarkup(j)}<div class="row3"><div class="field"><label>Labor Hours</label><input id="scheduleHours" type="number" step=".25" min=".25" value="${Number(j.estimatedLaborHours||1)}"></div><div class="field"><label>Travel Minutes</label><input id="scheduleTravel" type="number" min="0" value="${Number(j.travelMinutes||0)}"></div><div class="field"><label>Buffer Minutes</label><input id="scheduleBuffer" type="number" min="0" value="${Number(j.bufferMinutes??15)}"></div></div><div class="field"><label>Notes</label><textarea id="scheduleNotes" placeholder="Gate code, parking, parts pickup...">${esc(j.scheduleNotes||'')}</textarea></div><button class="btn btn-primary btn-wide" data-action="save-schedule" data-job="${j.id}">${ic('calendar')} Save Schedule Block</button><p class="small muted">End time is calculated from labor + travel + buffer. The app warns you if another scheduled job overlaps.</p>`);bindSchedulePicker();})); 
-  document.querySelector('[data-action="save-schedule"]')?.addEventListener('click',async e=>{const j=jobById(e.currentTarget.dataset.job);if(!j)return;const startVal=document.getElementById('scheduleStart').value;if(!startVal)return toast('Pick a start time.','bad');j.estimatedLaborHours=Number(document.getElementById('scheduleHours').value||1);j.travelMinutes=Number(document.getElementById('scheduleTravel').value||0);j.bufferMinutes=Number(document.getElementById('scheduleBuffer').value||15);j.scheduleNotes=document.getElementById('scheduleNotes').value||'';const start=new Date(startVal),end=scheduleEnd(start,j),conflict=scheduleConflict(j,start,end);if(conflict&&!confirm(`This overlaps ${conflict.customerName || 'another job'}. Save anyway?`))return;j.scheduledStart=start.toISOString();j.scheduledEnd=end.toISOString();j.status=j.status==='AI Pre-Workup'?'Scheduled':j.status;save();toast('Schedule block saved.','good');document.querySelector('.modal-backdrop')?.remove();calendar();});
+  document.querySelectorAll('[data-action="schedule-job"]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const j=jobById(b.dataset.job);if(!j)return;modal('Schedule Job',`${schedulePickerMarkup(j)}<div class="row3"><div class="field"><label>Labor Hours</label><input id="scheduleHours" type="number" step=".25" min=".25" value="${Number(j.estimatedLaborHours||1)}"></div><div class="field"><label>Travel Minutes</label><input id="scheduleTravel" type="number" min="0" value="${Number(j.travelMinutes||0)}"></div><div class="field"><label>Buffer Minutes</label><input id="scheduleBuffer" type="number" min="0" value="${Number(j.bufferMinutes??15)}"></div></div>${window.MobileMechanicScheduleDetails.markup(j)}<button class="btn btn-primary btn-wide" data-action="save-schedule" data-job="${j.id}">${ic('calendar')} Save Schedule Block</button><p class="small muted">End time is calculated from labor + travel + buffer. The app warns you if another scheduled job overlaps.</p>`);bindSchedulePicker();window.MobileMechanicScheduleDetails.bind(j);}));
+  document.querySelector('[data-action="save-schedule"]')?.addEventListener('click',async e=>{const j=jobById(e.currentTarget.dataset.job);if(!j)return;const startVal=document.getElementById('scheduleStart').value;if(!startVal)return toast('Pick a start time.','bad');j.estimatedLaborHours=Number(document.getElementById('scheduleHours').value||1);j.travelMinutes=Number(document.getElementById('scheduleTravel').value||0);j.bufferMinutes=Number(document.getElementById('scheduleBuffer').value||15);let details;try{details=window.MobileMechanicScheduleDetails.read();}catch(err){return toast(err.message,'bad');}j.scheduleNotes=details.schedule_notes;j.scheduleReminderMinutes=details.schedule_reminder_minutes;j.location=details.current_location.raw;j.currentLocation=details.current_location;const start=new Date(startVal),end=scheduleEnd(start,j),conflict=scheduleConflict(j,start,end);if(conflict&&!confirm(`This overlaps ${conflict.customerName || 'another job'}. Save anyway?`))return;j.scheduledStart=start.toISOString();j.scheduledEnd=end.toISOString();j.status=j.status==='AI Pre-Workup'?'Scheduled':j.status;save();toast('Schedule block saved.','good');document.querySelector('.modal-backdrop')?.remove();calendar();});
   document.querySelectorAll('[data-action="open-maps"]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const loc=b.dataset.location;if(!loc)return toast('No location saved.','bad');window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}`,'_blank');}));
   document.querySelector('[data-action="send-estimate"]')?.addEventListener('click',e=>estimateShare(e.currentTarget.dataset.job));
   document.querySelector('[data-action="single-estimate"]')?.addEventListener('click',e=>{const j=jobById(e.currentTarget.dataset.job);j.estimate=estimateFromJob(j,currentShop());modal('Send One Estimate Option',`<p class="muted small">Choose the one option you want the customer to see. Production backend will create a secure, versioned authorization link.</p>${Object.entries(j.estimate).map(([k,o])=>`<button class="btn btn-wide ${k==='better'?'btn-primary':'btn-soft'}" data-action="send-one" data-job="${j.id}" data-option="${k}">${o.title} — ${money(o.price)}</button>`).join('<br><br>')}`);});
@@ -748,6 +750,39 @@ function bind(){
 document.addEventListener('click',e=>{
   const reportFilter=e.target.closest?.('[data-report-filter]');
   if(reportFilter){e.preventDefault();reports(reportFilter.dataset.reportFilter);return;}
+  if(e.target.closest?.('[data-action="text-intake"]')){
+    e.preventDefault();
+    const shop=currentShop();
+    if(!shop?.slug)return toast('Open a shop before using the intake link.','bad');
+    const input=document.getElementById('intakeTextPhone');
+    const phone=input.value.trim().replace(/[\s().-]/g,'');
+    if(!/^\+?\d{7,15}$/.test(phone)){
+      input.focus();
+      return toast('Choose a customer number or enter a phone number.','bad');
+    }
+    const message='Please fill out my intake form at this address: '+intakeUrl(shop);
+    if(/Android/i.test(navigator.userAgent)){
+      const chooseInPage=()=>{
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML='<h3>Choose a messaging app</h3><div class="btn-row"><a class="btn btn-primary" data-messages>Messages</a><a class="btn btn-soft" data-voice>Google Voice</a><button type="button" class="btn btn-soft">Cancel</button></div>';
+        dialog.querySelector('[data-messages]').href='sms:'+phone+'?body='+encodeURIComponent(message);
+        dialog.querySelector('[data-voice]').href='intent:'+phone+'#Intent;scheme=smsto;action=android.intent.action.SENDTO;package=com.google.android.apps.googlevoice;S.sms_body='+encodeURIComponent(message)+';end';
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      };
+      const cap=window.Capacitor;
+      if(cap?.isPluginAvailable?.('NativeDictation')){
+        const plugin=cap.Plugins?.NativeDictation||cap.registerPlugin('NativeDictation');
+        plugin.chooseTextApp({phone,message}).catch(chooseInPage);
+      }else chooseInPage();
+      return;
+    }
+    const separator=/iPad|iPhone|iPod/.test(navigator.userAgent)?'&':'?';
+    location.href='sms:'+phone+separator+'body='+encodeURIComponent(message);
+    return;
+  }
   const intakeAction=e.target.closest?.('[data-action="share-intake"],[data-action="copy-intake"],[data-action="preview-intake"]');
   if(intakeAction){
     e.preventDefault();
@@ -804,7 +839,13 @@ const qs=new URLSearchParams(location.search);
 const intakeSlug=pathIntakeSlug()||qs.get('intake');
 if(intakeSlug){
   const s=Object.values(db.shops).find(x=>x.slug===intakeSlug);
-  if(s) publicIntake(s); else publicMessage('Shop intake link not found','Ask the mechanic/shop to send a new intake link.');
+  if(s) publicIntake(s); else {
+    publicMessage('Shop intake link not found','Search for the shop that sent you or ask your mechanic for a fresh link.');
+    const link=document.createElement('a');
+    link.href='/?findShop=1';
+    link.textContent='Find my shop';
+    ROOT.querySelector('.customer-body').append(link);
+  }
 } else if(qs.get('estimate')){
   try{const data=JSON.parse(decodeURIComponent(escape(atob(qs.get('estimate')))));estimatePage(data);}catch{publicMessage('Estimate link not found','Ask the shop to send a new estimate link.');}
 } else {
@@ -812,6 +853,12 @@ if(intakeSlug){
   render();
 }
 window.addEventListener('hashchange',()=>{if(!qs.get('intake')&&!qs.get('estimate'))render(hashRoute());});
+window.addEventListener('mobile-mechanic-jobs-updated',()=>{
+  if(intakeSlug||qs.get('estimate'))return;
+  try{const fresh=JSON.parse(localStorage.getItem(DBKEY));if(fresh?.session?.shopId!==db.session?.shopId)return;db=fresh;}catch{return;}
+  if(['dashboard','jobs','calendar','reports','customers'].includes(hashRoute()))render(hashRoute());
+});
 
 })();
+
 

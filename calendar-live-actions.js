@@ -15,13 +15,36 @@ const dateLabel=d=>new Date(d).toLocaleDateString([],{weekday:'long',month:'long
 let week=startWeek(new Date()),selected=new Date(),view=window.innerWidth<700?'day':'week';
 
 function shop(){const db=read(),sid=db.session?.shopId;return sid?db.shops?.[sid]:null;}
+function canManageInvoices(){const db=read(),user=shop()?.users?.find(u=>String(u.id)===String(db.session?.userId));return ['owner','shop_owner','manager','service_writer'].includes(user?.role);}
+function finishActions(j){return `<button type="button" class="btn btn-green" data-action="complete-job" data-job="${esc(j.id)}">Complete Job</button>${canManageInvoices()?`<button type="button" class="btn btn-primary" data-cal-invoice="${esc(j.id)}">Invoice / Record Payment</button>`:''}`;}
 function activeJobs(){return (shop()?.jobs||[]).filter(j=>!j.completedAt&&!['Completed','Cancelled'].includes(j.status)&&!String(j.status||'').toLowerCase().includes('declined'));}
 function scheduled(){return activeJobs().filter(j=>j.scheduledStart).sort((a,b)=>new Date(a.scheduledStart)-new Date(b.scheduledStart));}
 function unscheduled(){return activeJobs().filter(j=>!j.scheduledStart);}
 function notify(msg,type='good'){if(typeof window.toast==='function')return window.toast(msg,type);document.querySelector('.toast')?.remove();const d=document.createElement('div');d.className=`toast ${type}`;d.textContent=msg;document.body.appendChild(d);setTimeout(()=>d.remove(),3000);}
 function openJob(id){const trigger=document.createElement('div');trigger.setAttribute('data-open-job',String(id));trigger.setAttribute('role','button');trigger.hidden=true;document.body.appendChild(trigger);trigger.click();setTimeout(()=>trigger.remove(),0);}
-function openSchedule(id,start=''){const b=$(`[data-cal-schedule-triggers] [data-action="schedule-job"][data-job="${CSS.escape(String(id))}"]`);if(!b)return notify('That job could not be opened for scheduling.','bad');b.click();if(start)setTimeout(()=>{const input=$('#scheduleStart');if(input){input.value=start;window.MobileMechanicSchedulePicker?.setStart(start);}},80);}
-function openPendingIntakeSchedule(){let pending=null;try{pending=JSON.parse(localStorage.getItem('mobile_mechanic_pending_calendar_schedule')||'null');}catch{}if(!pending?.jobId)return;if(pending.createdAt&&Date.now()-Number(pending.createdAt)>10*60*1000){localStorage.removeItem('mobile_mechanic_pending_calendar_schedule');return;}localStorage.removeItem('mobile_mechanic_pending_calendar_schedule');if(pending.start){const d=new Date(pending.start);if(!Number.isNaN(d.getTime())){selected=d;week=startWeek(d);render();}}openSchedule(String(pending.jobId),String(pending.start||''));}
+function openSchedule(id,start=''){const b=$(`[data-cal-schedule-triggers] [data-action="schedule-job"][data-job="${CSS.escape(String(id))}"]`);if(!b)return notify('That job could not be opened for scheduling.','bad');b.click();const job=scheduled().find(j=>String(j.id)===String(id)),save=$('[data-action="save-schedule"]');if(job&&save&&!$('[data-cal-finish-actions]'))save.insertAdjacentHTML('afterend',`<div class="btn-row" data-cal-finish-actions style="margin-top:12px">${finishActions(job)}</div>`);if(start)setTimeout(()=>{const input=$('#scheduleStart');if(input){input.value=start;window.MobileMechanicSchedulePicker?.setStart(start);}},80);}
+function openInvoice(id){
+  if(!canManageInvoices())return;
+  const db=read(),job=shop()?.jobs?.find(j=>String(j.id)===String(id));if(!job)return notify('This job is no longer available.','bad');
+  db.session.activeJobId=job.id;write(db);document.querySelector('.modal-backdrop')?.remove();
+  let timer;const observer=new MutationObserver(()=>focusInvoice());
+  function focusInvoice(){const invoice=$('[data-next-invoice]');if(!invoice||String(read().session?.activeJobId)!==String(id))return;observer.disconnect();clearTimeout(timer);invoice.scrollIntoView?.({block:'start',behavior:'smooth'});}
+  observer.observe(document.documentElement,{childList:true,subtree:true});timer=setTimeout(()=>observer.disconnect(),10000);
+  const trigger=document.createElement('button');trigger.hidden=true;trigger.dataset.openJob=String(id);trigger.dataset.mmaNativeOpen='1';document.body.appendChild(trigger);trigger.click();trigger.remove();focusInvoice();
+}
+function openPendingIntakeSchedule(){
+  let pending=null;try{pending=JSON.parse(localStorage.getItem('mobile_mechanic_pending_calendar_schedule')||'null');}catch{}
+  if(!pending?.jobId||location.hash.split('?')[0]!=='#calendar')return;
+  if(pending.createdAt&&Date.now()-Number(pending.createdAt)>10*60*1000){localStorage.removeItem('mobile_mechanic_pending_calendar_schedule');return;}
+  // Bootstrap must load the converted job and bind calendar controls before consuming the handoff.
+  if(!$('[data-mma-calendar]')||!shop()?.jobs?.some(j=>String(j.id)===String(pending.jobId)))return;
+  const trigger=$(`[data-cal-schedule-triggers] [data-action="schedule-job"][data-job="${CSS.escape(String(pending.jobId))}"]`);
+  if(!pending.saved&&!trigger)return;
+  localStorage.removeItem('mobile_mechanic_pending_calendar_schedule');
+  if(pending.start){const d=new Date(pending.start);if(!Number.isNaN(d.getTime())){selected=d;week=startWeek(d);render();}}
+  if(pending.saved){notify('Appointment added to the calendar.');return;}
+  openSchedule(String(pending.jobId),String(pending.start||''));
+}
 async function removeSchedule(id){
   if(!confirm('Remove this appointment from the calendar? The job stays saved.'))return;
   const db=read(),sid=db.session?.shopId,j=db.shops?.[sid]?.jobs?.find(x=>String(x.id)===String(id));if(!sid||!j)return;
@@ -33,7 +56,7 @@ async function removeSchedule(id){
     notify('Appointment removed.');render();
   }catch(err){notify(err?.message||'Could not remove appointment.','bad');}
 }
-function maps(loc){if(!loc)return notify('No service location saved.','bad');window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}`,'_blank','noopener');}
+function maps(loc){if(!loc)return notify('No service location saved.','bad');window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(loc)}`,'_blank','noopener');}
 function styles(){if($('#mma-slot-calendar-style'))return;const style=document.createElement('style');style.id='mma-slot-calendar-style';style.textContent=`
 .mma-calendar-scroll{max-height:60vh;overflow:auto;border:1px solid #34404c;border-radius:10px;margin:12px 0}.mma-slot-calendar{display:grid;grid-template-columns:60px repeat(var(--days),minmax(110px,1fr));min-width:var(--grid-width);background:#10161d}.mma-slot-head{position:sticky;top:0;z-index:2;background:#1d2732;padding:10px 5px;text-align:center;border-bottom:1px solid #46515d;font-weight:bold}.mma-slot-time{padding:8px 4px;font-size:11px;color:#aab5c2;border-bottom:1px solid #34404c}.mma-calendar-slot{min-height:44px;background:#111820;color:#dce5ee;border:0;border-left:1px solid #34404c;border-bottom:1px solid #34404c;text-align:left;padding:6px;cursor:pointer;font-size:11px}.mma-calendar-slot:hover,.mma-calendar-slot:focus-visible{background:#303c48;outline:2px solid #ef2a31;outline-offset:-2px}.mma-calendar-slot.busy{background:#54282b;color:#fff}.mma-calendar-slot b,.mma-calendar-slot small{display:block}.mma-month-grid-live{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:12px 0}.mma-month-date{min-height:78px;background:#111820;color:#eef3f8;border:1px solid #34404c;border-radius:7px;text-align:left;padding:7px}.mma-month-date.today{border-color:#ef2a31}.mma-month-date.outside{opacity:.5}.mma-month-date small{display:block;font-size:10px;margin-top:5px}.mma-month-date.active{background:#54282b}.mma-calendar-pick{position:fixed;inset:0;z-index:10000;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px}.mma-calendar-pick>section{width:min(520px,100%);max-height:85vh;overflow:auto;background:#111820;color:#fff;border:1px solid #46515d;border-radius:14px;padding:18px}.mma-calendar-pick .btn{margin:5px 0}
 `;document.head.appendChild(style);}
@@ -56,7 +79,7 @@ function render(){
   $$('[data-cal-view]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.calView===view));b.classList.toggle('btn-primary',b.dataset.calView===view);});
   dayTitle.textContent=dateLabel(selected);renderSlots();
   const rows=scheduled().filter(j=>sameDay(j.scheduledStart,selected));
-  agenda.innerHTML=rows.length?rows.map(j=>`<div class="ops-agenda-row" role="button" tabindex="0" data-cal-open-job="${esc(j.id)}"><time>${esc(time(j.scheduledStart))}</time><div><b>${esc(j.customerName||'Customer')}</b><span>${esc(vehicle(j.vehicle))}</span><small>${esc(j.location||'No service location')}</small>${j.phone?`<small>☎ ${esc(j.phone)}</small>`:''}<div class="ops-agenda-actions"><button type="button" class="btn btn-soft" data-cal-edit="${esc(j.id)}">Edit Time</button><button type="button" class="btn btn-soft" data-cal-maps="${esc(j.location||'')}">Maps</button><button type="button" class="btn btn-soft" data-cal-remove="${esc(j.id)}">Remove</button></div></div><em>${esc(j.status||'Job')}</em></div>`).join(''):'<div class="mmp-empty">No jobs on this day.</div>';
+  agenda.innerHTML=rows.length?rows.map(j=>`<div class="ops-agenda-row" role="button" tabindex="0" data-cal-open-job="${esc(j.id)}"><time>${esc(time(j.scheduledStart))}</time><div><b>${esc(j.customerName||'Customer')}</b><span>${esc(vehicle(j.vehicle))}</span><small>${esc((window.MobileMechanicScheduleDetails?.destination(j)||j.location||'')||'No service location')}</small>${j.phone?`<small>☎ ${esc(j.phone)}</small>`:''}<div class="ops-agenda-actions">${finishActions(j)}<button type="button" class="btn btn-soft" data-cal-edit="${esc(j.id)}">Edit Time</button><button type="button" class="btn btn-soft" data-cal-maps="${esc((window.MobileMechanicScheduleDetails?.destination(j)||j.location||''))}">Navigate</button><button type="button" class="btn btn-soft" data-cal-remove="${esc(j.id)}">Remove</button></div></div><em>${esc(j.status||'Job')}</em></div>`).join(''):'<div class="mmp-empty">No jobs on this day.</div>';
   const pending=unscheduled();
   needs.innerHTML=pending.length?pending.map(j=>`<div class="ops-need-card"><b>${esc(j.customerName||'Customer')} · ${esc(vehicle(j.vehicle))}</b><span>${esc(j.availability||'No requested time')}</span><small>${esc(j.complaint||'')}</small><div class="list-actions"><button class="btn btn-primary" type="button" data-cal-edit="${esc(j.id)}">Schedule</button><button class="btn btn-soft" type="button" data-cal-open-job="${esc(j.id)}">Open Job</button></div></div>`).join(''):'<div class="mmp-empty">Everything active is scheduled.</div>';
 }
@@ -72,12 +95,15 @@ document.addEventListener('click',e=>{
   if(e.target.closest?.('[data-cal-week-prev]')){if(view==='month'){selected=new Date(selected.getFullYear(),selected.getMonth()-1,1);week=startWeek(selected);}else{week=addDays(week,-7);selected=week;}render();return;}
   if(e.target.closest?.('[data-cal-week-next]')){if(view==='month'){selected=new Date(selected.getFullYear(),selected.getMonth()+1,1);week=startWeek(selected);}else{week=addDays(week,7);selected=week;}render();return;}
   if(e.target.closest?.('[data-cal-today]')){selected=new Date();week=startWeek(selected);render();return;}
+  const invoice=e.target.closest?.('[data-cal-invoice]');if(invoice){e.preventDefault();e.stopImmediatePropagation();openInvoice(invoice.dataset.calInvoice);return;}
   const edit=e.target.closest?.('[data-cal-edit]');if(edit){e.preventDefault();e.stopPropagation();const job=scheduled().find(j=>String(j.id)===String(edit.dataset.calEdit));const start=job?.scheduledStart||`${dayKey(selected)}T09:00`;openSchedule(edit.dataset.calEdit,start);return;}
   const map=e.target.closest?.('[data-cal-maps]');if(map){e.preventDefault();e.stopPropagation();maps(map.dataset.calMaps);return;}
   const rem=e.target.closest?.('[data-cal-remove]');if(rem){e.preventDefault();e.stopPropagation();removeSchedule(rem.dataset.calRemove);return;}
   const job=e.target.closest?.('[data-cal-open-job]');if(job){e.preventDefault();openJob(job.dataset.calOpenJob);}
 },true);
-document.addEventListener('keydown',e=>{const job=e.target.closest?.('[data-cal-open-job]');if(job&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openJob(job.dataset.calOpenJob);}});
-new MutationObserver(()=>setTimeout(render,40)).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('keydown',e=>{const job=e.target.closest?.('[data-cal-open-job]'),control=e.target.closest?.('button,a,input,select,textarea');if(control&&control!==job)return;if(job&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openJob(job.dataset.calOpenJob);}});
+new MutationObserver(()=>setTimeout(()=>{render();openPendingIntakeSchedule();},40)).observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('hashchange',()=>setTimeout(()=>{render();openPendingIntakeSchedule();},80));setTimeout(()=>{render();openPendingIntakeSchedule();},120);
 })();
+
+
