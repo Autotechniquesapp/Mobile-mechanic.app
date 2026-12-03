@@ -15,3 +15,4 @@ Use this header for any current-schema baseline generated from production:
 ```
 
 The live reconciliation procedure is tracked in `docs/issue-55-supabase-migration-recovery.md`.
+

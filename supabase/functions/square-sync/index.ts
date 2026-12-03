@@ -1,5 +1,22 @@
 import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 
+async function completeFullyPaidJob(admin: any, shopId: string, jobId: string | null) {
+  if (!jobId) return false;
+  const { data, error } = await admin.from("invoices").select("status,total,paid_at")
+    .eq("shop_id", shopId).eq("job_id", jobId);
+  if (error) throw error;
+  const billable = (data || []).filter((row: any) => Number(row.total) > 0
+    && !["void", "canceled", "cancelled", "refunded"].includes(String(row.status).toLowerCase()));
+  if (!billable.length || billable.some((row: any) => String(row.status).toLowerCase() !== "paid")) return false;
+  const paidDates = billable.map((row: any) => row.paid_at).filter((date: any) => date && Number.isFinite(Date.parse(date))).sort();
+  const now = new Date().toISOString();
+  const { error: updateError } = await admin.from("jobs").update({
+    status: "completed", completed_at: paidDates.at(-1) || now, updated_at: now,
+  }).eq("shop_id", shopId).eq("id", jobId).neq("status", "completed");
+  if (updateError) throw updateError;
+  return true;
+}
+
 const API_VERSION = "2026-08-19";
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -179,14 +196,24 @@ function localCustomerPayload(customer: Row) {
 }
 
 async function syncCustomers(ctx: Row) {
-  const squareCustomers = await listSquare(ctx, "/v2/customers?limit=100&sort_field=UPDATED_AT&sort_order=ASC", "customers");
-  const [{ data: localRows, error: localError }, mappingRows] = await Promise.all([
+  const squareCustomers = await listSquare(ctx, "/v2/customers?limit=100&sort_field=CREATED_AT&sort_order=ASC", "customers");
+  const [{ data: localRows, error: localError }, mappingRows, vehicleRes, jobRes, intakeRes] = await Promise.all([
     ctx.admin.from("customers").select("*").eq("shop_id", ctx.shopId),
     mappings(ctx, "customer"),
+    ctx.admin.from("vehicles").select("customer_id").eq("shop_id", ctx.shopId),
+    ctx.admin.from("jobs").select("customer_id").eq("shop_id", ctx.shopId),
+    ctx.admin.from("intake_submissions").select("phone,email").eq("shop_id", ctx.shopId),
   ]);
   if (localError) throw localError;
 
-  const localCustomers: Row[] = localRows || [];
+  for (const result of [vehicleRes, jobRes, intakeRes]) if (result.error) throw result.error;
+  const intakeCustomerIds = new Set([...(vehicleRes.data || []), ...(jobRes.data || [])].map((row: Row) => String(row.customer_id)));
+  const intakePhones = new Set((intakeRes.data || []).map((row: Row) => normalizedPhone(row.phone)).filter(Boolean));
+  const intakeEmails = new Set((intakeRes.data || []).map((row: Row) => normalizedEmail(row.email)).filter(Boolean));
+  // Export only app intake customers; old Square directory imports stay out.
+  const localCustomers: Row[] = (localRows || []).filter((row: Row) => intakeCustomerIds.has(String(row.id))
+    || (normalizedPhone(row.phone) && intakePhones.has(normalizedPhone(row.phone)))
+    || (normalizedEmail(row.email) && intakeEmails.has(normalizedEmail(row.email))));
   const localById = new Map(localCustomers.map((row) => [String(row.id), row]));
   const localByEmail = new Map(localCustomers.filter((row) => normalizedEmail(row.email)).map((row) => [normalizedEmail(row.email), row]));
   const localByPhone = new Map(localCustomers.filter((row) => normalizedPhone(row.phone)).map((row) => [normalizedPhone(row.phone), row]));
@@ -197,14 +224,7 @@ async function syncCustomers(ctx: Row) {
   for (const external of squareCustomers) {
     let existingMapping = mappingByExternal.get(String(external.id));
     let local = existingMapping ? localById.get(String(existingMapping.local_id)) : null;
-    if (existingMapping && !local) {
-      const { error } = await ctx.admin.from("integration_entity_mappings").delete()
-        .eq("id", existingMapping.id).eq("shop_id", ctx.shopId);
-      if (error) throw error;
-      mappingByExternal.delete(String(external.id));
-      mappingByLocal.delete(String(existingMapping.local_id));
-      existingMapping = null;
-    }
+    if (existingMapping && !local) continue; // Keep historical mappings for payment reconciliation.
     if (!local && external.reference_id) local = localById.get(String(external.reference_id));
     if (!local && normalizedEmail(external.email_address)) local = localByEmail.get(normalizedEmail(external.email_address));
     if (!local && normalizedPhone(external.phone_number)) local = localByPhone.get(normalizedPhone(external.phone_number));
@@ -214,52 +234,23 @@ async function syncCustomers(ctx: Row) {
       continue;
     }
 
-    if (!local) {
-      const row = {
-        shop_id: ctx.shopId,
-        name: squareCustomerName(external),
-        phone: external.phone_number || null,
-        email: external.email_address || null,
-        address: squareAddress(external) || null,
-      };
-      const { data, error } = await ctx.admin.from("customers").insert(row).select("*").single();
-      if (error) throw error;
-      local = data;
-      localCustomers.push(local);
-      localById.set(String(local.id), local);
-      if (normalizedEmail(local.email)) localByEmail.set(normalizedEmail(local.email), local);
-      if (normalizedPhone(local.phone)) localByPhone.set(normalizedPhone(local.phone), local);
-      imported++;
-    } else if (existingMapping) {
+    if (!local) continue; // Never create an app customer from Square.
+    if (existingMapping) {
       const localChanged = changedAfter(local.updated_at, existingMapping.last_synced_at);
-      const squareChanged = changedAfter(external.updated_at, existingMapping.last_synced_at);
-      if (localChanged && !squareChanged) {
+      if (localChanged) {
         const payload = { ...localCustomerPayload(local), version: external.version };
         const data = await squareRequest(ctx, `/v2/customers/${encodeURIComponent(external.id)}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
+          method: "PUT", body: JSON.stringify(payload),
         });
         Object.assign(external, data.customer || {});
         exported++;
-      } else if (squareChanged) {
-        const patch = {
-          name: squareCustomerName(external),
-          phone: external.phone_number || null,
-          email: external.email_address || null,
-          address: squareAddress(external) || null,
-          updated_at: new Date().toISOString(),
-        };
-        const { error } = await ctx.admin.from("customers").update(patch)
-          .eq("shop_id", ctx.shopId).eq("id", local.id);
-        if (error) throw error;
-        Object.assign(local, patch);
-        updated++;
       } else matched++;
     } else matched++;
 
     await saveMapping(ctx, "customer", String(local.id), String(external.id), external.version, {
       square_updated_at: external.updated_at || null,
       environment: ctx.environment,
+      direction: "app_to_square",
     });
     mappingByLocal.set(String(local.id), { local_id: local.id, external_id: external.id, last_synced_at: new Date().toISOString() });
     mappingByExternal.set(String(external.id), { local_id: local.id, external_id: external.id, last_synced_at: new Date().toISOString() });
@@ -279,6 +270,7 @@ async function syncCustomers(ctx: Row) {
     await saveMapping(ctx, "customer", String(local.id), String(external.id), external.version, {
       square_updated_at: external.updated_at || null,
       environment: ctx.environment,
+      direction: "app_to_square",
     });
     mappingByLocal.set(String(local.id), { local_id: local.id, external_id: external.id });
     exported++;
@@ -301,8 +293,96 @@ function invoiceMoney(invoice: Row) {
   };
 }
 
-async function syncInvoices(ctx: Row) {
-  const squareInvoices = await listSquare(ctx, `/v2/invoices?location_id=${encodeURIComponent(ctx.credential.location_id)}&limit=100`, "invoices");
+async function squareOrderSnapshot(ctx: Row, square: Row) {
+  if (!square.order_id) throw new Error("Square invoice has no order to import.");
+  const { order } = await squareRequest(ctx, `/v2/orders/${encodeURIComponent(square.order_id)}`);
+  if (!order || String(order.location_id) !== String(ctx.credential.location_id)) throw new Error("Square order is unavailable for this shop location.");
+  const tax = dollars(order.total_tax_money), total = dollars(order.total_money);
+  return {
+    line_items: (order.line_items || []).map((item: Row) => ({
+      kind: "item", description: String(item.name || "Square item"),
+      quantity: Number(item.quantity || 1), unit_price: dollars(item.base_price_money),
+      amount: dollars(item.total_money), square_line_item_uid: item.uid || null,
+      tax: dollars(item.total_tax_money), discount: dollars(item.total_discount_money),
+    })),
+    subtotal: Math.round((total - tax) * 100) / 100, tax, total,
+  };
+}
+
+async function importedInvoiceId(shopId: string, externalId: string) {
+  // Stable primary key makes simultaneous/repeated imports reuse one local invoice.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([shopId, "square", externalId])));
+  const bytes = new Uint8Array(digest).slice(0, 16);
+  bytes[6] = (bytes[6] & 15) | 80; bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+
+async function listImportInvoices(ctx: Row) {
+  const square = await listSquare(ctx, `/v2/invoices?location_id=${encodeURIComponent(ctx.credential.location_id)}&limit=100`, "invoices", 100);
+  const { data: local, error } = await ctx.admin.from("invoices").select("id,job_id,processor_payment_id,processor_metadata")
+    .eq("shop_id", ctx.shopId).eq("payment_processor", "square");
+  if (error) throw error;
+  const linked = new Map((local || []).map((row: Row) => [String(row.processor_metadata?.square_invoice_id || row.processor_payment_id || ""), row]));
+  return { invoices: square.map((invoice: Row) => {
+    const recipient = invoice.primary_recipient || {}, amounts = invoiceMoney(invoice), match = linked.get(String(invoice.id));
+    return { external_id: invoice.id, invoice_number: invoice.invoice_number || "", title: invoice.title || "",
+      customer_name: [recipient.given_name, recipient.family_name].filter(Boolean).join(" "),
+      customer_email: recipient.email_address || "", customer_phone: recipient.phone_number || "",
+      status: invoice.status || "DRAFT", total: amounts.total, paid: amounts.paid, balance: amounts.balance,
+      created_at: invoice.created_at || null, job_id: match?.job_id || null };
+  }) };
+}
+
+async function importInvoice(ctx: Row, body: Row) {
+  const jobId = String(body.job_id || ""), externalId = String(body.external_invoice_id || "");
+  if (!jobId || !externalId) return json({ error: "Choose a job and a Square invoice." }, 400);
+  const { data: job, error: jobError } = await ctx.admin.from("jobs").select("id")
+    .eq("shop_id", ctx.shopId).eq("id", jobId).maybeSingle();
+  if (jobError) throw jobError;
+  if (!job) return json({ error: "Job not found in this shop." }, 404);
+  const { invoice: square } = await squareRequest(ctx, `/v2/invoices/${encodeURIComponent(externalId)}`);
+  if (!square || String(square.location_id) !== String(ctx.credential.location_id)) return json({ error: "Square invoice is not from this shop location." }, 404);
+  const { data: rows, error: rowsError } = await ctx.admin.from("invoices").select("*")
+    .eq("shop_id", ctx.shopId).eq("payment_processor", "square");
+  if (rowsError) throw rowsError;
+  let local = (rows || []).find((row: Row) => String(row.processor_metadata?.square_invoice_id || row.processor_payment_id || "") === externalId);
+  if (local && String(local.job_id) !== jobId) return json({ error: "This invoice is already attached to another job." }, 409);
+  if (!local) {
+    const snapshot = await squareOrderSnapshot(ctx, square), amounts = invoiceMoney(square);
+    const id = await importedInvoiceId(ctx.shopId, externalId);
+    const { data, error } = await ctx.admin.from("invoices").insert({
+      id, shop_id: ctx.shopId, job_id: jobId, estimate_id: null, ...snapshot,
+      status: localStatus(square.status), payment_processor: "square", processor_payment_id: externalId,
+      processor_status: square.status, processor_payment_url: square.public_url || null,
+      payment_links: square.public_url ? { square: square.public_url } : {},
+      paid_at: square.status === "PAID" ? square.updated_at || new Date().toISOString() : null,
+      processor_metadata: { source: "square_import", kind: "square_invoice", square_invoice_id: externalId,
+        square_order_id: square.order_id, square_invoice_number: square.invoice_number || null,
+        total_paid: amounts.paid, remaining_calculated: amounts.balance, imported_at: new Date().toISOString() },
+    }).select("*").single();
+    if (error && error.code !== "23505") throw error;
+    if (error) {
+      const existing = await ctx.admin.from("invoices").select("*").eq("shop_id", ctx.shopId).eq("id", id).maybeSingle();
+      if (existing.error) throw existing.error;
+      if (!existing.data || String(existing.data.job_id) !== jobId) return json({ error: "This invoice is already attached to another job." }, 409);
+      local = existing.data;
+    } else local = data;
+  }
+  await syncInvoices(ctx, [square]);
+  // Reconcile already-synced payments without charging or changing anything in Square.
+  if (square.order_id) {
+    const { error } = await ctx.admin.from("payment_transactions").update({ local_invoice_id: local.id })
+      .eq("shop_id", ctx.shopId).eq("provider", "square").eq("external_order_id", square.order_id);
+    if (error) throw error;
+  }
+  const saved = await ctx.admin.from("invoices").select("*").eq("shop_id", ctx.shopId).eq("id", local.id).single();
+  if (saved.error) throw saved.error;
+  return json({ ok: true, invoice: saved.data });
+}
+
+async function syncInvoices(ctx: Row, suppliedInvoices: Row[] | null = null) {
+  const squareInvoices = suppliedInvoices || await listSquare(ctx, `/v2/invoices?location_id=${encodeURIComponent(ctx.credential.location_id)}&limit=100`, "invoices");
   const [{ data: localRows, error: localError }, invoiceMappings, customerMappings] = await Promise.all([
     ctx.admin.from("invoices").select("*").eq("shop_id", ctx.shopId).eq("payment_processor", "square"),
     mappings(ctx, "invoice"),
@@ -349,6 +429,8 @@ async function syncInvoices(ctx: Row) {
       metadata: {
         version: square.version ?? null,
         delivery_method: square.delivery_method || null,
+        recipient: square.primary_recipient || {},
+        title: square.title || null,
         environment: ctx.environment,
       },
       provider_created_at: square.created_at || null,
@@ -362,8 +444,10 @@ async function syncInvoices(ctx: Row) {
     if (mirrorError) throw mirrorError;
 
     if (local) {
+      const snapshot = local.processor_metadata?.source === "square_import" ? await squareOrderSnapshot(ctx, square) : {};
       const paidAt = status === "PAID" ? (local.paid_at || square.updated_at || now) : local.paid_at;
       const { error } = await ctx.admin.from("invoices").update({
+        ...snapshot,
         status: localStatus(status),
         processor_payment_id: String(square.id),
         processor_status: status,
@@ -388,6 +472,7 @@ async function syncInvoices(ctx: Row) {
         updated_at: now,
       }).eq("shop_id", ctx.shopId).eq("id", local.id);
       if (error) throw error;
+      if (status === "PAID") await completeFullyPaidJob(ctx.admin, ctx.shopId, local.job_id);
       await saveMapping(ctx, "invoice", String(local.id), String(square.id), square.version, {
         square_order_id: square.order_id || null,
         environment: ctx.environment,
@@ -406,12 +491,15 @@ async function syncInvoices(ctx: Row) {
 
 async function syncPayments(ctx: Row) {
   const squarePayments = await listSquare(ctx, `/v2/payments?location_id=${encodeURIComponent(ctx.credential.location_id)}&limit=100&sort_order=ASC`, "payments");
-  const [{ data: invoiceRows, error: invoiceError }, customerMappings] = await Promise.all([
+  const [{ data: invoiceRows, error: invoiceError }, customerMappings, {data: existingPayments,error: existingError}] = await Promise.all([
     ctx.admin.from("payment_processor_invoices").select("external_order_id,local_invoice_id")
       .eq("shop_id", ctx.shopId).eq("provider", "square"),
     mappings(ctx, "customer"),
+    ctx.admin.from("payment_transactions").select("external_payment_id,local_invoice_id,metadata").eq("shop_id",ctx.shopId).eq("provider","square"),
   ]);
   if (invoiceError) throw invoiceError;
+  if (existingError) throw existingError;
+  const existingById = new Map((existingPayments || []).filter((row: Row)=>row.local_invoice_id).map((row: Row)=>[String(row.external_payment_id),row]));
   const invoiceByOrder = new Map((invoiceRows || []).filter((row: Row) => row.external_order_id)
     .map((row: Row) => [String(row.external_order_id), row.local_invoice_id || null]));
   const customerByExternal = new Map(customerMappings.map((row: Row) => [String(row.external_id), String(row.local_id)]));
@@ -429,7 +517,7 @@ async function syncPayments(ctx: Row) {
       shop_id: ctx.shopId,
       provider: "square",
       external_payment_id: String(payment.id),
-      local_invoice_id: payment.order_id ? invoiceByOrder.get(String(payment.order_id)) || null : null,
+      local_invoice_id: existingById.get(String(payment.id))?.local_invoice_id || (payment.order_id ? invoiceByOrder.get(String(payment.order_id)) || null : null),
       local_customer_id: payment.customer_id ? customerByExternal.get(String(payment.customer_id)) || null : null,
       external_order_id: payment.order_id || null,
       external_customer_id: payment.customer_id || null,
@@ -444,6 +532,7 @@ async function syncPayments(ctx: Row) {
       receipt_url: payment.receipt_url || null,
       paid_at: status === "COMPLETED" ? (payment.created_at || payment.updated_at || now) : null,
       metadata: {
+        ...(existingById.get(String(payment.id))?.metadata || {}),
         environment: ctx.environment,
         receipt_number: payment.receipt_number || null,
       },
@@ -453,6 +542,10 @@ async function syncPayments(ctx: Row) {
       updated_at: now,
     }, { onConflict: "shop_id,provider,external_payment_id" });
     if (error) throw error;
+    if(existingById.get(String(payment.id))?.metadata?.pos_invoice_id){
+    const refundUpdate = await ctx.admin.rpc("update_received_pos_refund",{p_payment_id:String(payment.id),p_refunded:refundedAmount});
+    if (refundUpdate.error) throw refundUpdate.error;
+    }
     if (status === "COMPLETED") {
       completed++;
       collected += Math.max(0, amount - refundedAmount);
@@ -532,11 +625,13 @@ Deno.serve(async (req) => {
 
     const action = String(body.action || "sync_all");
     if (action === "status") return json(await storedStatus(admin, shopId));
-    if (!["sync_all", "sync_customers", "sync_invoices", "sync_payments"].includes(action)) {
+    if (!["sync_all", "sync_customers", "sync_invoices", "sync_payments", "list_import_invoices", "import_invoice"].includes(action)) {
       return json({ error: "Unknown Square sync action." }, 400);
     }
 
     const ctx = await loadContext(admin, shopId);
+    if (action === "list_import_invoices") return json(await listImportInvoices(ctx));
+    if (action === "import_invoice") return await importInvoice(ctx, body);
     const result: Row = {};
     if (action === "sync_all" || action === "sync_customers") result.customers = await syncCustomers(ctx);
     if (action === "sync_all" || action === "sync_invoices") result.invoices = await syncInvoices(ctx);
@@ -563,3 +658,4 @@ Deno.serve(async (req) => {
     return json({ error: error instanceof Error ? error.message : "Square synchronization failed." }, 500);
   }
 });
+

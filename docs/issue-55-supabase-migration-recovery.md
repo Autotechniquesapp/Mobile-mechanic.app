@@ -74,3 +74,4 @@ Then:
 | Production names issue #55 says semantically match repository migrations | 10 | Map after live migration-list export |
 | Repository SQL files without confirmed production semantic match from issue #55 count | 2 | Keep as GitHub SQL, but do not call production-applied until the live list proves it |
 | Production entries not represented by GitHub SQL | 46 by issue #55 semantic-match count | Recover only from authoritative source; otherwise cover with current-schema baseline |
+
