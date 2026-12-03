@@ -71,3 +71,4 @@ begin
  return jsonb_build_object('signed',true,'id',r.id,'signed_at',now());
 end $$;
 
+

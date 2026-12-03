@@ -46,3 +46,4 @@ begin
  if public.get_customer_invoice_acceptance('invalid') is not null then raise exception 'Invalid token accepted';end if;
 end $$;
 rollback;
+

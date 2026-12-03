@@ -34,6 +34,27 @@ public class NativeDictationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void chooseTextApp(final PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("Open Mobile Mechanic AI first."); return; }
+            String phone = call.getString("phone", "");
+            String body = call.getString("message", "");
+            if (!phone.matches("\\+?[0-9]{7,15}") || body.isEmpty()) {
+                call.reject("Enter a customer number and message.");
+                return;
+            }
+            Intent draft = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null));
+            draft.putExtra("sms_body", body);
+            try {
+                getActivity().startActivity(Intent.createChooser(draft, "Choose a messaging app"));
+                call.resolve();
+            } catch (ActivityNotFoundException e) {
+                call.reject("No messaging app is available.");
+            }
+        });
+    }
+
+    @PluginMethod
     public void start(final PluginCall call) {
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             @Override public void run() {

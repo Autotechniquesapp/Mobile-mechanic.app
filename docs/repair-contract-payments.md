@@ -25,3 +25,4 @@ Manual invoice acceptance and in-person card signatures continue their existing 
 - Existing test suite also passes (see PR for final count).
 - The repository's `npm run check` encounters a pre-existing Node 24 `--check` issue on TypeScript. The same configured files are syntax-checked after Node's built-in TypeScript stripping, plus all newly changed scripts; the complete test suite is run separately.
 - Hosted migration and rolled-back SQL tests must pass before frontend activation.
+

@@ -30,3 +30,4 @@ document.addEventListener('click',async e=>{if(e.target.closest?.('[data-invoice
 window.MobileMechanicJobPaperwork={prepareCardSignature};
 new MutationObserver(()=>setTimeout(mount,0)).observe(document.documentElement,{childList:true,subtree:true});window.addEventListener('hashchange',()=>{active=null;setTimeout(mount,200);});setTimeout(mount,950);
 })();
+

@@ -205,3 +205,4 @@ setTimeout(mount,900);
 window.MobileMechanicSquareSync={sync,openInvoices,refreshDashboard:renderDashboardSummary,requestFinalBalances};
 })();
 
+

@@ -31,3 +31,4 @@ test('contract creation fails closed and other shops keep their own payment flow
  await assert.rejects(w.MobileMechanicRepairContract.createLink('invoice','https://square.link/u/test'),/Denied/);await assert.rejects(w.MobileMechanicRepairContract.createLink(null),/Attach/);
  db.shops.s.slug='another-shop';w.localStorage.setItem('mobile_mechanic_ai_approved_v7',JSON.stringify(db));assert.equal(await w.MobileMechanicRepairContract.createLink('invoice','https://square.link/u/test'),'https://square.link/u/test');w.close();
 });
+

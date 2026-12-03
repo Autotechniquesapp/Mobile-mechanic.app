@@ -31,3 +31,4 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-youtube-
 new MutationObserver(()=>setTimeout(mount,0)).observe(document.documentElement,{childList:true,subtree:true});window.addEventListener('hashchange',()=>setTimeout(mount,100));loadWorkOrder();setTimeout(mount,700);
 })();
 
+

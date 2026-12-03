@@ -30,3 +30,4 @@ async function show(invoiceId,originalUrl,options={}){
 }
 window.MobileMechanicRepairContract={required,createLink,show};
 })();
+

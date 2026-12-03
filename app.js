@@ -293,7 +293,7 @@ function sendIntake(){
   const s=currentShop();
   const url=intakeUrl(s);
   const content=`${pageTitle('Customer Intake Link','Every submission is tied to this shop only.')}
-  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="btn-row"><button class="btn btn-primary" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
+  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="field"><label for="intakeTextPhone">Customer phone number</label><input id="intakeTextPhone" type="tel" list="intakeTextCustomers" placeholder="Choose or enter a number" autocomplete="off"><datalist id="intakeTextCustomers">${(s.customers || []).filter(customer => customer.phone).map(customer => `<option value="${esc(customer.phone)}">${esc(customer.name || customer.phone)}</option>`).join('')}</datalist></div><div class="btn-row"><button type="button" class="btn btn-primary" data-action="text-intake">Create a text</button><button class="btn btn-soft" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
   <section class="card card-pad" style="margin-top:10px"><div class="card-title">SHOP IDENTITY CONNECTION</div><div class="section-note">The URL uses the shop slug for routing, while production records use immutable shop ID <b>${esc(s.id)}</b>.</div><div class="divider"></div><div class="list-item"><div class="list-icon">${ic('shield')}</div><div class="list-main"><b>Customer sees ${esc(s.name)}</b><p>Shop name, logo, phone, and customer intake are connected automatically.</p></div></div><div class="list-item"><div class="list-icon">${ic('users')}</div><div class="list-main"><b>Submission stays inside this shop</b><p>Production tenant security will enforce shop_id on every customer, vehicle, job, invoice, and file.</p></div></div></section>`;
   shopShell(content,'customers');
 }
@@ -750,6 +750,39 @@ function bind(){
 document.addEventListener('click',e=>{
   const reportFilter=e.target.closest?.('[data-report-filter]');
   if(reportFilter){e.preventDefault();reports(reportFilter.dataset.reportFilter);return;}
+  if(e.target.closest?.('[data-action="text-intake"]')){
+    e.preventDefault();
+    const shop=currentShop();
+    if(!shop?.slug)return toast('Open a shop before using the intake link.','bad');
+    const input=document.getElementById('intakeTextPhone');
+    const phone=input.value.trim().replace(/[\s().-]/g,'');
+    if(!/^\+?\d{7,15}$/.test(phone)){
+      input.focus();
+      return toast('Choose a customer number or enter a phone number.','bad');
+    }
+    const message='Please fill out my intake form at this address: '+intakeUrl(shop);
+    if(/Android/i.test(navigator.userAgent)){
+      const chooseInPage=()=>{
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML='<h3>Choose a messaging app</h3><div class="btn-row"><a class="btn btn-primary" data-messages>Messages</a><a class="btn btn-soft" data-voice>Google Voice</a><button type="button" class="btn btn-soft">Cancel</button></div>';
+        dialog.querySelector('[data-messages]').href='sms:'+phone+'?body='+encodeURIComponent(message);
+        dialog.querySelector('[data-voice]').href='intent:'+phone+'#Intent;scheme=smsto;action=android.intent.action.SENDTO;package=com.google.android.apps.googlevoice;S.sms_body='+encodeURIComponent(message)+';end';
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      };
+      const cap=window.Capacitor;
+      if(cap?.isPluginAvailable?.('NativeDictation')){
+        const plugin=cap.Plugins?.NativeDictation||cap.registerPlugin('NativeDictation');
+        plugin.chooseTextApp({phone,message}).catch(chooseInPage);
+      }else chooseInPage();
+      return;
+    }
+    const separator=/iPad|iPhone|iPod/.test(navigator.userAgent)?'&':'?';
+    location.href='sms:'+phone+separator+'body='+encodeURIComponent(message);
+    return;
+  }
   const intakeAction=e.target.closest?.('[data-action="share-intake"],[data-action="copy-intake"],[data-action="preview-intake"]');
   if(intakeAction){
     e.preventDefault();
