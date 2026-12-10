@@ -22,12 +22,6 @@ if(!xml.includes('com.google.firebase.messaging.default_notification_icon')){
 }
 const java='android/app/src/main/java/app/mobilemechanic/ai';
 fs.mkdirSync(java,{recursive:true});
-for(const name of ['MainActivity.java','JobNotificationSettingsPlugin.java','JobAlertsWebViewClient.java'])fs.copyFileSync(path.join('templates',name),path.join(java,name));
-const assets='android/app/src/main/assets/native-alerts';
-fs.mkdirSync(assets,{recursive:true});
-for(const name of ['native-android-notifications.js','logout-screen.js','supabase-production.js'])fs.copyFileSync(path.join('../..',name),path.join(assets,name));
-// The current site loads push-notifications.js already. Initialize native support
-// immediately before that controller so an unmerged web change is not required.
-fs.writeFileSync(path.join(assets,'push-notifications.js'),
-  fs.readFileSync('../../native-android-notifications.js','utf8')+'\n;\n'+fs.readFileSync('../../push-notifications.js','utf8'));
-console.log('New Customer Jobs channel and Android settings shortcut configured.');
+for(const name of ['MainActivity.java','JobNotificationSettingsPlugin.java'])fs.copyFileSync(path.join('templates',name),path.join(java,name));
+
+console.log('New Customer Jobs channel configured; live website scripts remain authoritative.');
