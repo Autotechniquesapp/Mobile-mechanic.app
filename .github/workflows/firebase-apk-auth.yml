@@ -1,0 +1,26 @@
+name: Firebase APK authentication check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/firebase-apk-auth.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  authenticate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v3
+        id: auth
+        with:
+          workload_identity_provider: projects/321516481474/locations/global/workloadIdentityPools/github-apk-updates/providers/github
+          service_account: github-apk-deployment@mobile-mechanic-ai-30c61.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Verify Firebase App Distribution access
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          curl --fail --silent --show-error -o /dev/null -H "Authorization: Bearer $ACCESS_TOKEN" "https://firebaseappdistribution.googleapis.com/v1/projects/321516481474/testers?pageSize=1"
+          echo "Firebase App Distribution API access verified"
