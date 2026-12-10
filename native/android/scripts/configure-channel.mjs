@@ -24,4 +24,5 @@ const java='android/app/src/main/java/app/mobilemechanic/ai';
 fs.mkdirSync(java,{recursive:true});
 for(const name of ['MainActivity.java','JobNotificationSettingsPlugin.java'])fs.copyFileSync(path.join('templates',name),path.join(java,name));
 
+if(!xml.includes('android.permission.SCHEDULE_EXACT_ALARM')){xml=xml.replace('</manifest>','    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n</manifest>');fs.writeFileSync(file,xml);}
 console.log('New Customer Jobs channel configured; live website scripts remain authoritative.');
