@@ -24,6 +24,5 @@ public class MainActivity extends BridgeActivity {
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
         super.onCreate(savedInstanceState);
-        getBridge().setWebViewClient(new JobAlertsWebViewClient(getBridge()));
     }
 }
