@@ -1,0 +1,21 @@
+name: ChatGPT & Codex Plugin Autopilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: ChatGPT & Codex Plugin Autopilot
+        uses: imMamdouhaboammar/chatgpt-codex-plugin-autopilot@v2.2.0
+        with:
+          path: '.'
+          action: 'analyze'
+          create-pr: 'false'
+          fail-on-error: 'true'
+          summary: 'true'
