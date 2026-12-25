@@ -25,7 +25,9 @@ jobs:
           printf '%s' "$KS_B64" | base64 --decode > "$d/release.p12"
           keytool -exportcert -storetype PKCS12 -keystore "$d/release.p12" -storepass:env KS_PASS -alias "$KS_ALIAS" -file "$d/cert.der"
           echo "Certificate SHA256:"
-          sha256sum "$d/cert.der" | cut -d' ' -f1
+          fingerprint=$(sha256sum "$d/cert.der" | cut -d' ' -f1)
+          echo "$fingerprint"
+          test "$fingerprint" = "d0d781b1b6b746a99778c2f01ca38c224a3127cd8c62dcbea822b4120e42b27c"
           printf 'signing verification' > "$d/probe.txt"
           jar cf "$d/probe.jar" -C "$d" probe.txt
           jarsigner -storetype PKCS12 -keystore "$d/release.p12" -storepass:env KS_PASS "$d/probe.jar" "$KS_ALIAS"
