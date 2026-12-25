@@ -26,17 +26,20 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;35.0.0'
       - name: Install build tools
         run: |
           sdkmanager 'build-tools;35.0.0'
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o "$RUNNER_TEMP/apktool.jar"
-          python3 -m pip install --user Pillow
+          python3 -m venv "$RUNNER_TEMP/branding-venv"
+          "$RUNNER_TEMP/branding-venv/bin/pip" install Pillow
       - name: Rebuild native branding
         run: |
           set -euo pipefail
           test -f native/android/base-v1.3.apk
           java -jar "$RUNNER_TEMP/apktool.jar" d -f -s native/android/base-v1.3.apk -o "$RUNNER_TEMP/decoded"
-          python3 native/android/patch-branding-v14.py "$RUNNER_TEMP/decoded"
+          "$RUNNER_TEMP/branding-venv/bin/python" native/android/patch-branding-v14.py "$RUNNER_TEMP/decoded"
           java -jar "$RUNNER_TEMP/apktool.jar" b "$RUNNER_TEMP/decoded" -o "$RUNNER_TEMP/unsigned.apk"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -P 16 -f 4 "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/aligned.apk"
       - name: Sign and verify APK
