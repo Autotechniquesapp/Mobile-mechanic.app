@@ -19,7 +19,7 @@ Deno.serve(async(req)=>{
       const r=await fetch(url,{headers:{Accept:"application/json","User-Agent":"MobileMechanicAI/1.0"}});
       const d=await r.json().catch(()=>null);
       if(!r.ok||!Array.isArray(d?.Results))return json({error:"Vehicle model service did not return data."},502);
-      const models=[...new Set(d.Results.map((x:any)=>String(x?.Model_Name||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}));
+      const models=[...new Set<string>(d.Results.map((x:any)=>String(x?.Model_Name||"").trim()).filter((model:string)=>model.length>0))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"}));
       return json({ok:true,source:"NHTSA vPIC",year,make,models});
     }
 
