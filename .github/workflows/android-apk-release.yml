@@ -1,0 +1,77 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      distribute:
+        description: Distribute to Firebase after verification
+        type: boolean
+        default: false
+      tester_groups:
+        description: Existing Firebase tester group aliases, comma separated
+        type: string
+        default: ''
+  push:
+    branches: [main]
+    paths: ['native/android/base-v1.3.apk']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install build tools
+        run: |
+          sdkmanager 'build-tools;35.0.0'
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o "$RUNNER_TEMP/apktool.jar"
+          python3 -m pip install Pillow
+      - name: Rebuild native branding
+        run: |
+          set -euo pipefail
+          test -f native/android/base-v1.3.apk
+          java -jar "$RUNNER_TEMP/apktool.jar" d -f -s native/android/base-v1.3.apk -o "$RUNNER_TEMP/decoded"
+          python3 native/android/patch-branding-v14.py "$RUNNER_TEMP/decoded"
+          java -jar "$RUNNER_TEMP/apktool.jar" b "$RUNNER_TEMP/decoded" -o "$RUNNER_TEMP/unsigned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -P 16 -f 4 "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+      - name: Sign and verify APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dist/Mobile-Mechanic-AI-v1.4.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs dist/Mobile-Mechanic-AI-v1.4.apk | tee "$RUNNER_TEMP/cert.txt"
+          grep -qi '677662af256b8a604b887d686ad44fc2871ef40486c1f62116ccc928d7cc7375' "$RUNNER_TEMP/cert.txt"
+          "$tools/zipalign" -c -P 16 4 dist/Mobile-Mechanic-AI-v1.4.apk
+          "$tools/aapt" dump badging dist/Mobile-Mechanic-AI-v1.4.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='app.mobilemechanic.ai' versionCode='5' versionName='1.4'" "$RUNNER_TEMP/badging.txt"
+          grep -F android.permission.RECORD_AUDIO "$RUNNER_TEMP/badging.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mobile-Mechanic-AI-v1.4
+          path: dist/Mobile-Mechanic-AI-v1.4.apk
+      - uses: google-github-actions/auth@v3
+        if: inputs.distribute
+        with:
+          workload_identity_provider: projects/321516481474/locations/global/workloadIdentityPools/github-apk-updates/providers/github
+          service_account: github-apk-deployment@mobile-mechanic-ai-30c61.iam.gserviceaccount.com
+      - name: Distribute verified APK
+        if: inputs.distribute
+        env:
+          GROUPS_INPUT: ${{ inputs.tester_groups }}
+        run: |
+          set -euo pipefail
+          test -n "$GROUPS_INPUT"
+          APP_ID=$(python3 -c 'import sys,xml.etree.ElementTree as E; print(next(x.text for x in E.parse(sys.argv[1]).getroot() if x.attrib.get("name")=="google_app_id"))' "$RUNNER_TEMP/decoded/res/values/strings.xml")
+          npx --yes firebase-tools appdistribution:distribute dist/Mobile-Mechanic-AI-v1.4.apk --app "$APP_ID" --groups "$GROUPS_INPUT" --release-notes "Version 1.4: AutoTechniques native branding. Fresh installation required when migrating from the previous signing key."
