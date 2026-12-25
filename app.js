@@ -137,7 +137,7 @@ seedDemo();
 Object.values(db.shops).forEach(ensureShopConfig);
 save();
 
-function logo(s, cls=''){ return `<img class="${cls}" src="${esc(s?.logo || 'assets/mobile-mechanic-ai-logo.png')}" alt="Mobile Mechanic AI">`; }
+function logo(s, cls=''){ const branded=s?.slug==='autotechniques'; ROOT.classList.toggle('ut-brand',branded); if(branded) cls+=' ut-original-logo'; return `<img class="${cls}" src="${esc(s?.logo || 'assets/mobile-mechanic-ai-logo.png')}" alt="${s?.slug==='autotechniques'?'AutoTechniques Mobile Mechanic Service':'Mobile Mechanic AI'}">`; }
 
 function topbar(s,active='dashboard'){
   const u=currentUser();
@@ -847,6 +847,7 @@ function setupSpeech(selector,targetId){
 }
 
 function render(route=hashRoute()){
+  ROOT.classList.remove('ut-brand');
   if((route==='login'||route==='signup') && db.session?.role==='shop' && currentShop()){
     location.hash='#dashboard';
     return dashboard();
