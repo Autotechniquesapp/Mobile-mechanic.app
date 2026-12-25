@@ -46,12 +46,12 @@ jobs:
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_ALIAS: mobile-mechanic-ai
         run: |
           set -euo pipefail
           umask 077
           trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
-          test -n "$KS_B64" && test -n "$KS_PASS" && test -n "$KS_ALIAS"
+          test -n "$KS_B64" && test -n "$KS_PASS"
           printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
