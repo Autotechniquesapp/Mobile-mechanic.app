@@ -24,7 +24,7 @@ test('the production shell loads the Square sync controller with the current cac
   assert.match(processors, /data-square-sync-slot/);
   assert.match(html, /supabase-production\.js\?v=20261014-calendar-slots1/);
   assert.match(html, /youtube-repair\.js\?v=20261014-signatures1/);
-  assert.match(html, /app\.js\?v=20261014-calendar-slots1/);
+  assert.match(html, /app\.js\?v=20261225-brandfix2/);
 });
 
 test('Square invoice controls distinguish shop receivables from bills', () => {
