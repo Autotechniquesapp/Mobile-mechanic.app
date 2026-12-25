@@ -51,12 +51,13 @@ jobs:
           set -euo pipefail
           umask 077
           trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
+          test -n "$KS_B64" && test -n "$KS_PASS" && test -n "$KS_ALIAS"
           printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KS_PASS --out dist/Mobile-Mechanic-AI-v1.4.apk "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs dist/Mobile-Mechanic-AI-v1.4.apk | tee "$RUNNER_TEMP/cert.txt"
-          grep -qi '677662af256b8a604b887d686ad44fc2871ef40486c1f62116ccc928d7cc7375' "$RUNNER_TEMP/cert.txt"
+          grep -qi 'd0d781b1b6b746a99778c2f01ca38c224a3127cd8c62dcbea822b4120e42b27c' "$RUNNER_TEMP/cert.txt"
           "$tools/zipalign" -c -P 16 4 dist/Mobile-Mechanic-AI-v1.4.apk
           "$tools/aapt" dump badging dist/Mobile-Mechanic-AI-v1.4.apk > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='app.mobilemechanic.ai' versionCode='5' versionName='1.4'" "$RUNNER_TEMP/badging.txt"
@@ -78,4 +79,4 @@ jobs:
           set -euo pipefail
           test -n "$GROUPS_INPUT"
           APP_ID=$(python3 -c 'import sys,xml.etree.ElementTree as E; print(next(x.text for x in E.parse(sys.argv[1]).getroot() if x.attrib.get("name")=="google_app_id"))' "$RUNNER_TEMP/decoded/res/values/strings.xml")
-          npx --yes firebase-tools appdistribution:distribute dist/Mobile-Mechanic-AI-v1.4.apk --app "$APP_ID" --groups "$GROUPS_INPUT" --release-notes "Version 1.4: AutoTechniques native branding. Fresh installation required when migrating from the previous signing key."
+          npx --yes firebase-tools appdistribution:distribute dist/Mobile-Mechanic-AI-v1.4.apk --app "$APP_ID" --groups "$GROUPS_INPUT" --release-notes "Version 1.4: AutoTechniques native branding. Signed with the original Android release certificate."
