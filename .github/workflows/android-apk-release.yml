@@ -12,7 +12,7 @@ on:
         default: ''
   push:
     branches: [main]
-    paths: ['native/android/base-v1.3.apk']
+    paths: ['native/android/base-v1.3.apk', 'native/android/patch-branding-v14.py', '.github/workflows/android-apk-release.yml']
 permissions:
   contents: read
   id-token: write
@@ -25,11 +25,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - name: Install build tools
         run: |
           sdkmanager 'build-tools;35.0.0'
           curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o "$RUNNER_TEMP/apktool.jar"
-          python3 -m pip install Pillow
+          python3 -m pip install --user Pillow
       - name: Rebuild native branding
         run: |
           set -euo pipefail
