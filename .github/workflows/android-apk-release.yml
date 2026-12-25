@@ -51,7 +51,14 @@ jobs:
           set -euo pipefail
           umask 077
           trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
-          test -n "$KS_B64" && test -n "$KS_PASS"
+          if [[ -z "$KS_B64" ]]; then
+            echo "::error::Missing Actions secret ANDROID_KEYSTORE_BASE64."
+            exit 1
+          fi
+          if [[ -z "$KS_PASS" ]]; then
+            echo "::error::Missing Actions secret ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          fi
           printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
