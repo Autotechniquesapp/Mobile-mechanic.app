@@ -20,5 +20,5 @@ function loadOnce(key,src){
 }
 loadOnce('__MMAIntakeSchedulingLoaded','intake-scheduling.js?v=20260829-0045');
 loadOnce('__MMASettingsEnhancementsLoaded','settings-enhancements.js?v=20260914-share-card1');
-loadOnce('__MMAIntakeDashboardFixLoaded','intake-dashboard-fix.js?v=20260914-share-card1');
+loadOnce('__MMAIntakeDashboardFixLoaded','intake-dashboard-fix.js?v=20260914-share-card1&openIntakes=20261229');
 })();
