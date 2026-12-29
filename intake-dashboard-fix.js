@@ -72,14 +72,20 @@ function render(count){
 }
 
 async function refresh(){
+  // The current operations dashboard renders its own intake summary and previews.
+  if(document.querySelector('[data-dashboard-intakes]')){
+    document.querySelector('[data-mma-intake-dashboard-card]')?.remove();
+    if(realtimeChannel){sb.removeChannel(realtimeChannel);realtimeChannel=null;lastShopId=null;}
+    return;
+  }
   if(running||document.hidden||!dashboardVisible())return;
   const sid=shopId();
   if(!sid){setTimeout(refresh,500);return;}
   running=true;
-  try{const count=await pendingCount();if(count!==null)render(count);}
+  try{const count=await pendingCount();if(count!==null&&!document.querySelector('[data-dashboard-intakes]')&&shopId()===sid)render(count);}
   catch(err){console.warn('Could not refresh customer intake count',err);}
   finally{running=false;}
-  ensureRealtime();
+  if(!document.querySelector('[data-dashboard-intakes]'))ensureRealtime();
 }
 
 function ensureRealtime(){

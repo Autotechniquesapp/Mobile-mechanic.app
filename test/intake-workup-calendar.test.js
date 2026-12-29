@@ -29,7 +29,7 @@ test('incoming intake card is mechanic-first and does not render AI workup',()=>
 });
 
 test('intake queue header no longer tells mechanic to review AI workup',()=>{
-  const queue=block('async function openQueue(){','async function retryAiWorkup');
+  const queue=block('async function openQueue(','async function retryAiWorkup');
   assert.doesNotMatch(queue,/AI preliminary workup/i);
   assert.match(queue,/Review the customer details, vehicle, concern, and requested appointment/);
 });

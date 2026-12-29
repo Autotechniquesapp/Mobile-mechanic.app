@@ -5,6 +5,9 @@ const DBKEY='mobile_mechanic_ai_approved_v7';
 const sb=window.MobileMechanicSupabase;
 if(!sb)return;
 let intakeChannel=null;
+let intakeChannelShop=null;
+let queueRefreshPending=false;
+const dashboardMarkup=new WeakMap();
 let alertAudioArmed=false;
 let queueInjecting=false;
 let queuePollTimer=null;
@@ -77,14 +80,14 @@ function speakNewCustomer(){
   }catch(err){console.warn('Spoken intake alert unavailable',err);}
 }
 
-async function pendingIntakes(){
-  const sid=shopId();if(!sid)return [];
+async function pendingIntakes(sid=shopId()){
+  if(!sid)return [];
   const {data,error}=await sb.from('intake_submissions').select('*').eq('shop_id',sid).eq('status','new').order('created_at',{ascending:false});
   if(error)throw error;return data||[];
 }
 
-async function pendingIntakeCount(){
-  const sid=shopId();if(!sid)return 0;
+async function pendingIntakeCount(sid=shopId()){
+  if(!sid)return 0;
   const {count,error}=await sb.from('intake_submissions').select('id',{count:'exact',head:true}).eq('shop_id',sid).eq('status','new');
   if(error)throw error;return Number(count||0);
 }
@@ -103,20 +106,70 @@ function renderQueueButton(count){
     target?.insertAdjacentElement('afterend',wrap);
   }
   if(!wrap)return;
+  if(wrap.dataset.intakeCount===String(count))return;
   wrap.innerHTML=`<span style="font-size:20px">📥</span><b>${count} Customer Intake${count===1?'':'s'} Waiting</b><span>Open intake queue ›</span>`;
   wrap.dataset.intakeCount=String(count);
 }
 
+function dashboardIntakeRoot(){
+  return document.querySelector('[data-dashboard-intakes]');
+}
+
+function renderDashboardIntakes(root,count,items=[],message=''){
+  const tile=document.querySelector('[data-dashboard-intake-count]');
+  const total=root.querySelector('[data-dashboard-intake-total]');
+  const list=root.querySelector('[data-dashboard-intake-list]');
+  if(!tile||!total||!list)return;
+  const label=count==null?'—':String(count);
+  const markup=message?'<small class="muted">'+esc(message)+'</small>':items.length?items.map(i=>
+    `<button type="button" class="ops-mini-job ops-intake-row" data-dashboard-intake-id="${esc(i.id)}"><div><b>${esc(i.customer_name||'Customer')}</b><span>${esc(vehicleText(i.vehicle||{}))}</span></div><small>${esc(i.availability||'No requested time')}</small></button>`
+  ).join('')+(count>items.length?`<button type="button" class="ops-intake-more" data-dashboard-intake-all>View all ${count} intakes ›</button>`:''):'<small class="muted">Clear</small>';
+  if(tile.querySelector('b').textContent!==label)tile.querySelector('b').textContent=label;
+  if(total.textContent!==label)total.textContent=label;
+  if(dashboardMarkup.get(list)!==markup){list.innerHTML=markup;dashboardMarkup.set(list,markup);}
+  tile.dataset.intakeCount=count==null?'':label;
+}
+
 async function injectDashboardQueue(force=false){
-  const sid=shopId();
-  if(!sid||!document.querySelector('.dash-head')||document.hidden)return;
-  if(queueInjecting)return;
+  const sid=shopId(),root=dashboardIntakeRoot();
+  if(!sid||(!root&&!document.querySelector('.dash-head'))||document.hidden)return;
+  if(root&&root.dataset.intakeShop!==sid){
+    root.dataset.intakeShop=sid;
+    root.dataset.intakeLoaded='0';
+    renderDashboardIntakes(root,null,[],'Loading…');
+  }
+  if(queueInjecting){if(force)queueRefreshPending=true;return;}
+  if(root&&!force&&root.dataset.intakeLoaded==='1')return;
   queueInjecting=true;
   try{
-    const count=await pendingIntakeCount();
-    renderQueueButton(count);
-  }catch(err){console.error('Could not load intake queue count',err);}
-  finally{queueInjecting=false;}
+    if(root){
+      const [count,result]=await Promise.all([
+        pendingIntakeCount(sid),
+        sb.from('intake_submissions').select('id,customer_name,vehicle,availability,created_at').eq('shop_id',sid).eq('status','new').order('created_at',{ascending:false}).limit(3)
+      ]);
+      if(result.error)throw result.error;
+      if(shopId()===sid&&dashboardIntakeRoot()===root){
+        renderDashboardIntakes(root,count,result.data||[]);
+        root.dataset.intakeLoaded='1';
+      }
+    }else{
+      const count=await pendingIntakeCount(sid);
+      if(shopId()===sid&&!dashboardIntakeRoot())renderQueueButton(count);
+    }
+  }catch(err){
+    if(root&&shopId()===sid&&dashboardIntakeRoot()===root){
+      renderDashboardIntakes(root,null,[],'Could not load intakes. Tap Open Intakes to retry.');
+      root.dataset.intakeLoaded='1';
+    }
+    console.error('Could not load intake queue count',err);
+  }finally{
+    queueInjecting=false;
+    const next=dashboardIntakeRoot();
+    if(queueRefreshPending||next&&(next!==root||shopId()!==sid)){
+      queueRefreshPending=false;
+      setTimeout(()=>injectDashboardQueue(true),0);
+    }
+  }
 }
 
 async function refreshQueueOnResume(){
@@ -128,7 +181,7 @@ async function refreshQueueOnResume(){
 function startVisiblePolling(){
   if(queuePollTimer)return;
   queuePollTimer=setInterval(()=>{
-    if(!document.hidden&&document.hasFocus()&&document.querySelector('.dash-head'))injectDashboardQueue(true);
+    if(!document.hidden&&document.hasFocus()&&(dashboardIntakeRoot()||document.querySelector('.dash-head')))injectDashboardQueue(true);
   },60000);
 }
 function stopVisiblePolling(){
@@ -264,9 +317,13 @@ function intakeCard(i){
   </div>`;
 }
 
-async function openQueue(){
+async function openQueue(selectedId){
+  const sid=shopId();if(!sid)return;
   try{
-    const items=await pendingIntakes();
+    const items=await pendingIntakes(sid);
+    if(shopId()!==sid)return;
+    if(selectedId)items.sort((a,b)=>Number(b.id===selectedId)-Number(a.id===selectedId));
+    if(dashboardIntakeRoot())injectDashboardQueue(true);
     renderQueueButton(items.length);
     document.querySelector('.modal-backdrop')?.remove();
     const d=document.createElement('div');d.className='modal-backdrop';d.dataset.intakeQueueModal='1';
@@ -418,9 +475,13 @@ async function deleteIntake(id,button){
 
 function startRealtimeIntakeAlerts(){
   const sid=shopId();
-  if(!sid||intakeChannel)return;
+  if(!sid){stopRealtimeIntakeAlerts();return;}
+  if(intakeChannel&&intakeChannelShop===sid)return;
+  stopRealtimeIntakeAlerts();
+  intakeChannelShop=sid;
   intakeChannel=sb.channel(`shop-intakes-${sid}`)
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'intake_submissions',filter:`shop_id=eq.${sid}`},payload=>{
+      if(shopId()!==sid)return;
       const i=payload.new||{};
       notice(`📥 New customer intake: ${i.customer_name||'Customer'} — ${vehicleText(i.vehicle||{})}`,'good');
       notifyNewIntake(i);
@@ -428,8 +489,12 @@ function startRealtimeIntakeAlerts(){
       injectDashboardQueue(true);
     })
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'intake_submissions',filter:`shop_id=eq.${sid}`},()=>{
+      if(shopId()!==sid)return;
       injectDashboardQueue(true);
       if(document.querySelector('[data-intake-queue-modal]'))openQueue();
+    })
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'intake_submissions',filter:`shop_id=eq.${sid}`},()=>{
+      if(shopId()===sid)injectDashboardQueue(true);
     })
     .subscribe(status=>{
       if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Intake realtime notification unavailable:',status);
@@ -438,11 +503,13 @@ function startRealtimeIntakeAlerts(){
 
 function stopRealtimeIntakeAlerts(){
   if(intakeChannel){sb.removeChannel(intakeChannel);intakeChannel=null;}
+  intakeChannelShop=null;
 }
 
 document.addEventListener('pointerdown',armAudibleAlerts,{once:true,capture:true});
 document.addEventListener('keydown',armAudibleAlerts,{once:true,capture:true});
 document.addEventListener('click',e=>{
+  const preview=e.target.closest('[data-dashboard-intake-id],[data-dashboard-intake-all]');if(preview){e.preventDefault();openQueue(preview.dataset.dashboardIntakeId);return;}
   const q=e.target.closest('[data-production-intake-queue]');if(q){e.preventDefault();openQueue();return;}
   const close=e.target.closest('[data-close-intake-modal],[data-close-intake]');if(close){e.preventDefault();document.querySelector('[data-intake-queue-modal]')?.remove();return;}
   const del=e.target.closest('[data-delete-intake]');if(del){e.preventDefault();deleteIntake(del.dataset.deleteIntake,del);return;}
@@ -468,7 +535,7 @@ setTimeout(()=>{refreshQueueOnResume();startVisiblePolling();},250);
   if (window.__MMAIntakeRepairLoaded) return;
   window.__MMAIntakeRepairLoaded = true;
   const s=document.createElement('script');
-  s.src='intake-repair.js?v=20260914-share-card1';
+  s.src='intake-repair.js?v=20260914-share-card1&openIntakes=20261229';
   document.head.appendChild(s);
 })();
 
