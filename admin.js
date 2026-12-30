@@ -46,11 +46,36 @@ function render(data){
   updateSelectionCount();
   bindActions();
 }
+async function openShopUsers(shopId){
+  document.getElementById('shopUsersDialog')?.remove();
+  const shop=current?.shops?.find(s=>s.shop_id===shopId);
+  if(current?.role!=='platform_owner'||!shop)return;
+  const dialog=document.createElement('dialog');dialog.id='shopUsersDialog';dialog.className='admin-card';
+  dialog.innerHTML=`<div class="panel-head"><div><h2>${esc(shop.name)} — Users</h2><p>Sign-in email, role and secure password recovery.</p></div><button type="button" class="admin-btn" data-close-users>Close</button></div><p data-users-status role="status">Loading…</p><div data-users-list></div>`;
+  document.body.appendChild(dialog);
+  const dismiss=()=>dialog.remove();
+  dialog.querySelector('[data-close-users]').onclick=()=>dialog.close();
+  dialog.addEventListener('close',dismiss,{once:true});dialog.showModal();
+  const status=dialog.querySelector('[data-users-status]'),list=dialog.querySelector('[data-users-list]');
+  try{
+    const {users=[]}=await call({action:'shop_users',shop_id:shopId});
+    if(!dialog.isConnected)return;
+    status.textContent=users.length?'':'No shop users found.';
+    list.innerHTML=users.map(u=>`<div class="member-row"><div><b>${esc(u.name||'Shop member')}</b><div>${esc(u.email||'Sign-in email unavailable')}</div><small>${esc(u.role)} · ${esc(u.status)}</small></div>${u.email&&u.status==='active'?`<button type="button" class="admin-btn" data-reset-user="${esc(u.user_id)}">Send reset email</button>`:''}</div>`).join('');
+    list.querySelectorAll('[data-reset-user]').forEach(btn=>btn.onclick=async()=>{
+      if(!confirm('Send a secure password recovery email to this shop member?'))return;
+      btn.disabled=true;status.textContent='Requesting password reset…';
+      try{await call({action:'send_shop_user_reset',shop_id:shopId,user_id:btn.dataset.resetUser});status.textContent='Password recovery email requested. The user chooses a new password using the link.';}
+      catch(error){status.textContent=error.message;}
+      finally{btn.disabled=false;}
+    });
+  }catch(error){if(dialog.isConnected)status.textContent=error.message||'Could not load users.';}
+}
 function shopRow(s,owner){
   const protectedShop=Boolean(s.comped_permanent);
   const source=s.referral_code||s.referred_by_name||'—';
   const planNames={solo:'Solo',shop:'Shop',pro_fleet:'Pro'};
-  return `<tr data-shop-status="${esc(s.billing_status)}" data-shop-id="${esc(s.shop_id)}" data-protected="${protectedShop?'true':'false'}"><td class="check-cell" data-label="Select"><input class="admin-check shop-check" type="checkbox" data-shop="${esc(s.shop_id)}" ${protectedShop?'disabled title="Protected permanent-comp shop"':''}></td><td data-label="Shop"><div class="shop-name">${esc(s.name)}</div>${protectedShop?'<div class="owner-shop">Permanent comp · protected</div>':''}<div class="shop-slug">${esc(s.slug)}</div></td><td data-label="Referral">${esc(source)}</td><td data-label="Plan">${owner&&!protectedShop?`<select class="admin-select plan-select" data-shop="${esc(s.shop_id)}"><option value="solo" ${s.plan==='solo'?'selected':''}>Solo · $29.99</option><option value="shop" ${s.plan==='shop'?'selected':''}>Shop · $69.99</option><option value="pro_fleet" ${s.plan==='pro_fleet'?'selected':''}>Pro · $129.99</option></select>`:`${esc(planNames[s.plan]||s.plan)}`}</td><td data-label="Status"><span class="status ${esc(s.billing_status)}">${esc(s.billing_status)}</span></td><td data-label="Trial">${protectedShop?'Non-expiring':date(s.trial_expires_at)}</td><td data-label="Users">${Number(s.active_members||0)}</td><td data-label="Actions"><div class="admin-actions">${owner&&!protectedShop?`<button class="admin-btn" data-admin-action="extend" data-shop="${esc(s.shop_id)}">+30 Days</button>${s.billing_status==='suspended'?`<button class="admin-btn" data-admin-action="status" data-status="active" data-shop="${esc(s.shop_id)}">Reactivate</button>`:`<button class="admin-btn danger" data-admin-action="status" data-status="suspended" data-shop="${esc(s.shop_id)}">Suspend</button>`}<button class="admin-btn" data-admin-action="status" data-status="comped" data-shop="${esc(s.shop_id)}">Comp</button>`:'<span class="muted">Protected</span>'}</div></td></tr>`;
+  return `<tr data-shop-status="${esc(s.billing_status)}" data-shop-id="${esc(s.shop_id)}" data-protected="${protectedShop?'true':'false'}"><td class="check-cell" data-label="Select"><input class="admin-check shop-check" type="checkbox" data-shop="${esc(s.shop_id)}" ${protectedShop?'disabled title="Protected permanent-comp shop"':''}></td><td data-label="Shop"><div class="shop-name">${esc(s.name)}</div>${protectedShop?'<div class="owner-shop">Permanent comp · protected</div>':''}<div class="shop-slug">${esc(s.slug)}</div></td><td data-label="Referral">${esc(source)}</td><td data-label="Plan">${owner&&!protectedShop?`<select class="admin-select plan-select" data-shop="${esc(s.shop_id)}"><option value="solo" ${s.plan==='solo'?'selected':''}>Solo · $29.99</option><option value="shop" ${s.plan==='shop'?'selected':''}>Shop · $69.99</option><option value="pro_fleet" ${s.plan==='pro_fleet'?'selected':''}>Pro · $129.99</option></select>`:`${esc(planNames[s.plan]||s.plan)}`}</td><td data-label="Status"><span class="status ${esc(s.billing_status)}">${esc(s.billing_status)}</span></td><td data-label="Trial">${protectedShop?'Non-expiring':date(s.trial_expires_at)}</td><td data-label="Users">${owner?`<button type="button" class="admin-btn" data-shop-users="${esc(s.shop_id)}">${Number(s.active_members||0)} · View users</button>`:Number(s.active_members||0)}</td><td data-label="Actions"><div class="admin-actions">${owner&&!protectedShop?`<button class="admin-btn" data-admin-action="extend" data-shop="${esc(s.shop_id)}">+30 Days</button>${s.billing_status==='suspended'?`<button class="admin-btn" data-admin-action="status" data-status="active" data-shop="${esc(s.shop_id)}">Reactivate</button>`:`<button class="admin-btn danger" data-admin-action="status" data-status="suspended" data-shop="${esc(s.shop_id)}">Suspend</button>`}<button class="admin-btn" data-admin-action="status" data-status="comped" data-shop="${esc(s.shop_id)}">Comp</button>`:'<span class="muted">Protected</span>'}</div></td></tr>`;
 }
 function bindMetricFilters(){
   document.querySelectorAll('[data-filter]').forEach(tile=>{
@@ -125,6 +150,7 @@ function bindBulkActions(){
   }));
 }
 function bindActions(){
+  document.querySelectorAll('[data-shop-users]').forEach(btn=>btn.onclick=()=>openShopUsers(btn.dataset.shopUsers));
   document.querySelectorAll('.plan-select').forEach(el=>el.addEventListener('change',async()=>{note('Updating plan…');try{await call({action:'set_plan',shop_id:el.dataset.shop,plan:el.value});await loadOverview();note('Plan updated.','success');}catch(err){note(err.message,'error');}}));
   document.querySelectorAll('[data-admin-action]').forEach(btn=>btn.addEventListener('click',async()=>{const a=btn.dataset.adminAction;note('Applying change…');try{if(a==='extend')await call({action:'extend_trial',shop_id:btn.dataset.shop,days:30});if(a==='status')await call({action:'set_status',shop_id:btn.dataset.shop,status:btn.dataset.status});await loadOverview();note('Shop updated.','success');}catch(err){note(err.message,'error');}}));
 }

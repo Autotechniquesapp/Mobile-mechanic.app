@@ -122,7 +122,7 @@ function renderDashboardIntakes(root,count,items=[],message=''){
   if(!tile||!total||!list)return;
   const label=count==null?'—':String(count);
   const markup=message?'<small class="muted">'+esc(message)+'</small>':items.length?items.map(i=>
-    `<button type="button" class="ops-mini-job ops-intake-row" data-dashboard-intake-id="${esc(i.id)}"><div><b>${esc(i.customer_name||'Customer')}</b><span>${esc(vehicleText(i.vehicle||{}))}</span></div><small>${esc(i.availability||'No requested time')}</small></button>`
+    `<button type="button" class="ops-mini-job ops-intake-row" data-dashboard-intake-id="${esc(i.id)}"><div><b>${esc(i.customer_name||'Customer')}</b><span>${esc(vehicleText(i.vehicle||{}))}</span></div><small>${esc(window.MobileMechanicScheduleTime?.requestedLabel(i.availability)||i.availability||'No requested time')}</small></button>`
   ).join('')+(count>items.length?`<button type="button" class="ops-intake-more" data-dashboard-intake-all>View all ${count} intakes ›</button>`:''):'<small class="muted">Clear</small>';
   if(tile.querySelector('b').textContent!==label)tile.querySelector('b').textContent=label;
   if(total.textContent!==label)total.textContent=label;
@@ -308,7 +308,7 @@ function intakeCard(i){
       ${window.MobileMechanicRepairVideos?.markup(i)||''}
       <div style="padding:9px;border:1px solid #39434e;border-radius:9px">
         <b>Requested Date & Time</b>
-        <div style="margin-top:4px">${esc(i.availability||'No requested date or time')}</div>
+        <div style="margin-top:4px">${esc(window.MobileMechanicScheduleTime?.requestedLabel(i.availability)||i.availability||'No requested date or time')}</div>
         ${when?`<div class="small muted" style="margin-top:3px">${esc(intakeReceivedText(i.created_at))}</div>`:''}
         <button class="btn btn-primary" style="margin-top:9px" data-convert-intake-calendar="${esc(i.id)}">📅 Add to Calendar</button>
       </div>
@@ -538,4 +538,3 @@ setTimeout(()=>{refreshQueueOnResume();startVisiblePolling();},250);
   s.src='intake-repair.js?v=20260914-share-card1&openIntakes=20261229';
   document.head.appendChild(s);
 })();
-
