@@ -15,7 +15,7 @@ function toast(msg,type=''){document.querySelector('.next-estimate-toast')?.remo
 function shopRate(){return Number(context().shop?.settings?.laborRate||75);}
 function pricing(){const s=context().shop||{};return {laborRate:Number(s.settings?.laborRate||s.laborRate||75),partsMarkup:Number(s.settings?.partsMarkup||s.partsMarkup||0),taxRate:Number(s.settings?.taxRate||s.taxRate||0),travelFee:Number(s.settings?.travelFee||s.travelFee||0)};}
 function roundMoney(v){return Math.round((Number(v)||0)*100)/100;}
-function blank(){const p=pricing();return {status:'draft',parts:[],labor:[],tax_rate:p.taxRate,tax_enabled:p.taxRate>0,travel_fee:p.travelFee,travel_enabled:p.travelFee>0,deposit_mode:'none',deposit_amount:null,deposit_percent:null};}
+function blank(){return {status:'draft',parts:[],labor:[],tax_rate:0,tax_enabled:false,travel_fee:0,travel_enabled:false,deposit_mode:'none',deposit_amount:null,deposit_percent:null};}
 function partAmount(item){const p=window.MobileMechanicPricing;try{const r=p?.partAmount?.(item,pricing());if(r&&!r.estimated&&Number.isFinite(Number(r.amount)))return Number(r.amount);}catch{}const raw=item?.amount??item?.price??item?.cost;const n=Number(raw);return raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(n)&&n>=0?n:null;}
 function laborFromWork(item){if(item?.flat_fee)return {name:String(item.name||'Labor'),flat_fee:true,hours:null,rate:null,amount:roundMoney(item.amount??0)};const rate=Number(item?.rate??shopRate()),hours=item?.hours??null;const p=window.MobileMechanicPricing;let amount=null;try{const r=p?.laborAmount?.(item,pricing());if(r&&!r.estimated&&Number.isFinite(Number(r.amount)))amount=Number(r.amount);}catch{}if(amount===null&&hours!==null&&hours!==''&&Number.isFinite(Number(hours)))amount=roundMoney(Number(hours)*rate);return {name:String(item?.name||'Labor'),hours,rate,amount};}
 function seedFromWorkOrder(wo){const defaults=blank();const parts=(wo.parts||[]).map(x=>{const amount=partAmount(x),quantity=Math.max(1,Number(x?.quantity)||1);return {name:String(x?.name||'Part'),amount,quantity,unit_price:amount===null?null:roundMoney(amount/quantity)};}).filter(x=>x.amount!==null&&x.amount>=0);const labor=(wo.work||[]).map(laborFromWork).filter(x=>x.amount!==null&&x.amount>=0);return {...defaults,parts,labor};}
@@ -29,10 +29,10 @@ async function load(job){
   n.parts=Array.isArray(n.parts)?n.parts:[];n.labor=Array.isArray(n.labor)?n.labor:[];
   n.parts=n.parts.map(x=>{const quantity=Math.max(1,Number(x.quantity)||1),amount=x.amount===null||x.amount===undefined?null:roundMoney(x.amount);return {...x,quantity,amount,unit_price:x.unit_price===null||x.unit_price===undefined?(amount===null?null:roundMoney(amount/quantity)):roundMoney(x.unit_price)};});
   n.labor=n.labor.map(x=>{const row={...x,flat_fee:!!x.flat_fee,hours:x.hours??null,rate:x.flat_fee?null:Number(x.rate||shopRate()),amount:x.amount??null};recalc(row);return row;});
-  n.tax_rate=Math.max(0,Number(n.tax_rate??pricing().taxRate)||0);
-  n.travel_fee=Math.max(0,roundMoney(n.travel_fee??pricing().travelFee));
-  n.tax_enabled=n.tax_enabled!==false;
-  n.travel_enabled=n.travel_enabled!==false;
+  n.tax_rate=Math.max(0,Number(n.tax_rate??0)||0);
+  n.travel_fee=Math.max(0,roundMoney(n.travel_fee??0));
+  n.tax_enabled=n.tax_enabled===true;
+  n.travel_enabled=n.travel_enabled===true;
   n.deposit_mode=['none','fixed','percent'].includes(n.deposit_mode)?n.deposit_mode:Number(n.deposit_amount)>0?'fixed':'none';
   const {shop}=context();
   const customerId=data?.customer_id||job?.customerId||job?.customer_id;
@@ -95,16 +95,16 @@ function stateFromExistingInvoice(current,invoice){
  const taxRate=Number(meta.tax_rate);
  return {...current,parts,labor,
   tax_rate:Number.isFinite(taxRate)&&taxRate>=0?taxRate:base>0?roundMoney(tax/base*100):0,
-  tax_enabled:typeof meta.tax_enabled==='boolean'?meta.tax_enabled:tax>0,
-  travel_fee:meta.travel_fee!=null?Number(meta.travel_fee):roundMoney(travel),
-  travel_enabled:typeof meta.travel_enabled==='boolean'?meta.travel_enabled:travel>0};
+  tax_enabled:tax>0,preserved_tax:roundMoney(tax),
+  travel_fee:roundMoney(travel),
+  travel_enabled:travel>0};
 }
 function isSquareCheckoutLink(invoice){return !!invoice?.processor_metadata?.payment_link_id&&!invoice?.processor_metadata?.square_invoice_id;}
 function recalc(item){if(item.flat_fee){item.amount=item.amount===null||item.amount===''?null:roundMoney(item.amount);return;}const h=Number(item.hours),r=Number(item.rate??shopRate());item.amount=Number.isFinite(h)&&h>=0&&item.hours!==null&&item.hours!==''?roundMoney(h*r):null;}
 function partsTotal(){return roundMoney((state?.parts||[]).reduce((sum,x)=>sum+(Number(x.amount)||0),0));}
 function laborTotal(){return roundMoney((state?.labor||[]).reduce((sum,x)=>sum+(Number(x.amount)||0),0));}
 function travelTotal(){return state?.travel_enabled?roundMoney(Math.max(0,Number(state.travel_fee)||0)):0;}
-function taxTotal(){return state?.tax_enabled?roundMoney((partsTotal()+laborTotal())*Math.max(0,Number(state.tax_rate)||0)/100):0;}
+function taxTotal(){if(state?.preserved_tax!=null)return roundMoney(state.preserved_tax);return state?.tax_enabled?roundMoney((partsTotal()+laborTotal())*Math.max(0,Number(state.tax_rate)||0)/100):0;}
 function subtotal(){return roundMoney(partsTotal()+laborTotal()+travelTotal());}
 function estimateTotal(){return roundMoney(subtotal()+taxTotal());}
 function chosenDeposit(){if(state?.deposit_mode==='none')return 0;if(state?.deposit_mode==='percent')return roundMoney(estimateTotal()*Math.max(0,Number(state.deposit_percent)||0)/100);return roundMoney(Math.max(0,Number(state?.deposit_amount)||0));}
@@ -122,7 +122,7 @@ function financialsLocked(){
 }
 function vehicleText(v={}){return [v.year,v.make,v.model,v.trim].filter(Boolean).join(' ');}
 function priorJobs(){const {shop,job}=context();if(!shop||!job)return[];const customerId=String(job.customerId||job.customer_id||''),vin=String(job.vehicle?.vin||'').trim().toLowerCase();return (shop.jobs||[]).filter(x=>String(x.id)!==String(job.id)&&((customerId&&String(x.customerId||x.customer_id||'')===customerId)||(vin&&String(x.vehicle?.vin||'').trim().toLowerCase()===vin))).sort((a,b)=>String(b.createdAt||b.created_at||'').localeCompare(String(a.createdAt||a.created_at||'')));}
-function partLine(x,i){const locked=financialsLocked();return `<div class="nxe-edit-row"><label>Part / description<input type="text" data-nxe-name data-nxe-type="parts" data-nxe-index="${i}" value="${esc(x.name||'Part')}" ${locked?'disabled':''}></label><label>Quantity<input type="number" min="1" step="1" data-nxe-quantity data-nxe-index="${i}" value="${esc(x.quantity||1)}" ${locked?'disabled':''}></label><label>Unit price ($)<input type="number" min="0" step="0.01" inputmode="decimal" data-nxe-unit-price data-nxe-index="${i}" value="${esc(x.unit_price??'')}" ${locked?'disabled':''}></label><strong data-nxe-line-total="parts" data-nxe-index="${i}">${money(x.amount)}</strong>${locked?'':`<button type="button" class="nxe-remove" data-nxe-remove data-nxe-type="parts" data-nxe-index="${i}" aria-label="Remove part">×</button>`}</div>`;}
+function partLine(x,i){const locked=financialsLocked();return `<div class="nxe-edit-row"><label>Part / description<input type="text" data-nxe-name data-nxe-type="parts" data-nxe-index="${i}" placeholder="Part name" value="${esc(x.name||'')}" ${locked?'disabled':''}></label><label>Quantity<input type="number" min="1" step="1" data-nxe-quantity data-nxe-index="${i}" value="${esc(x.quantity||1)}" ${locked?'disabled':''}></label><label>Unit price ($)<input type="number" min="0" step="0.01" inputmode="decimal" data-nxe-unit-price data-nxe-index="${i}" value="${esc(x.unit_price??'')}" ${locked?'disabled':''}></label><strong data-nxe-line-total="parts" data-nxe-index="${i}">${money(x.amount)}</strong>${locked?'':`<button type="button" class="nxe-remove" data-nxe-remove data-nxe-type="parts" data-nxe-index="${i}" aria-label="Remove part">×</button>`}</div>`;}
 function laborLine(x,i){const locked=financialsLocked();return `<div class="nxe-edit-row"><label class="nxe-description">Labor / service<input type="text" data-nxe-name data-nxe-type="labor" data-nxe-index="${i}" value="${esc(x.name||'Labor')}" ${locked?'disabled':''}></label><label class="nxe-flat-check"><input type="checkbox" data-nxe-labor-kind data-nxe-index="${i}" ${x.flat_fee?'checked':''} ${locked?'disabled':''}> Flat rate</label>${x.flat_fee?`<label>Flat amount ($)<input type="number" min="0" step="0.01" inputmode="decimal" data-nxe-flat-amount data-nxe-index="${i}" value="${esc(x.amount??'')}" ${locked?'disabled':''}></label>`:`<label>Hours<input type="number" min="0" step="0.1" inputmode="decimal" data-nxe-hours data-nxe-index="${i}" value="${esc(x.hours??'')}" ${locked?'disabled':''}></label><label>Rate ($/hr)<input type="number" min="0" step="0.01" inputmode="decimal" data-nxe-rate data-nxe-index="${i}" value="${esc(x.rate??shopRate())}" ${locked?'disabled':''}></label>`}<strong data-nxe-line-total="labor" data-nxe-index="${i}">${money(x.amount)}</strong>${locked?'':`<button type="button" class="nxe-remove" data-nxe-remove data-nxe-type="labor" data-nxe-index="${i}" aria-label="Remove labor">×</button>`}${!locked&&!x.flat_fee?`<div class="nxe-labor-lookup"><button type="button" class="btn btn-soft" data-identifix-open-row data-nxe-index="${i}">Direct-Hit lookup</button><button type="button" class="btn btn-soft" data-identifix-add-row data-nxe-index="${i}">Paste labor hours</button></div>`:''}</div>`;}
 function group(title,type,items){return `<section class="nxe-group"><div class="nxe-head"><h4>${title}</h4>${financialsLocked()?'':`<button class="btn btn-soft" type="button" data-nxe-add="${type}">+ Add ${type==='parts'?'Part':'Labor'}</button>`}</div>${items.length?items.map((x,i)=>type==='parts'?partLine(x,i):laborLine(x,i)).join(''):`<div class="nxe-empty">No ${type} added.</div>`}</section>`;}
 function recipientEmail(){
@@ -140,26 +140,89 @@ function squareActions(){
   return `<section class="nxe-square"><b>Existing Square checkout link</b><small>This is a payment link, not a Square Invoice. It will not appear in Square's Invoices list. Do not create another invoice or take another payment while this link is active.</small><div class="nxe-square-actions">${url?'<button class="btn btn-primary" type="button" data-nxe-open-payment-link>Open Existing Payment Link</button>':''}<button class="btn btn-soft" type="button" data-nxe-open-square-dashboard>Open Square</button></div></section>`;
  }
  const hasDraft=!!squareDraft?.processor_metadata?.square_invoice_id;
- if(hasDraft){const num=squareDraft?.processor_metadata?.square_invoice_number||'',meta=squareDraft?.processor_metadata||{},mismatch=squareTotalMismatch(),status=String(squareDraft?.processor_status||squareDraft?.status||'DRAFT').toUpperCase(),url=squareDraft?.processor_payment_url||squareDraft?.payment_links?.square||'',draft=status==='DRAFT',actions=[`<button class="btn btn-primary" type="button" data-nxe-open-square-dashboard>Open in Square</button>`,draft&&!mismatch?`<button class="btn btn-soft" type="button" data-nxe-publish-square ${squareBusy?'disabled':''}>Publish / Share</button>`:'',url?`<button class="btn btn-soft" type="button" data-nxe-open-payment-link>Open Customer Link</button><button class="btn btn-soft" type="button" data-nxe-copy-payment-link>Copy / Text Link</button>`:'',`<button class="btn btn-soft" type="button" data-nxe-refresh-square>Refresh</button>`].filter(Boolean).join('');return `<section class="nxe-square"><div><b>Square ${esc(status.replaceAll('_',' '))}</b>${num?`<small>Invoice ${esc(num)}</small>`:''}<small>${money(Number(meta.total_paid||0))} paid • ${money(Number(meta.remaining_calculated??Math.max(0,Number(squareDraft.total||0)-Number(meta.total_paid||0))))} remaining</small><small>${Number(meta.deposit_amount||0)>0?`${money(meta.deposit_amount)} deposit requested, balance due later`:'Full payment requested'}.</small><small>Square total: ${money(meta.square_total??squareDraft.total)} • App total: ${money(squareDraft.total)}</small>${mismatch?`<strong class="nxe-square-mismatch">STOP: Square has an extra ${money(Math.max(0,Number(meta.square_total)-Number(squareDraft.total)))} in charges or tax. Do not send or collect payment. Review the existing invoice in Square.</strong>`:''}<small>To change a Square-linked invoice, cancel or revise it in Square first.</small></div><div class="nxe-square-actions">${actions}</div>${draft&&!mismatch?`<div class="nxe-email-send"><label>Customer email<input type="email" autocomplete="email" inputmode="email" data-nxe-recipient-email placeholder="customer@example.com" value="${esc(recipientEmail())}" ${squareBusy?'disabled':''}></label><button class="btn btn-primary" type="button" data-nxe-email-square ${squareBusy?'disabled':''}>${window.MobileMechanicRepairContract?.required()?'Create Contract Email':'Email Customer to Pay'}</button><small>${window.MobileMechanicRepairContract?.required()?'Opens sharing options for the contract and payment link; you send the message.':'Square emails this invoice and its secure payment link when you press the button.'} Deposit or full balance is based on the saved invoice.</small></div>`:''}</section>`;}
+ if(hasDraft){const num=squareDraft?.processor_metadata?.square_invoice_number||'',meta=squareDraft?.processor_metadata||{},mismatch=squareTotalMismatch(),status=String(squareDraft?.processor_status||squareDraft?.status||'DRAFT').toUpperCase(),url=squareDraft?.processor_payment_url||squareDraft?.payment_links?.square||'',draft=status==='DRAFT',actions=[`<button class="btn btn-primary" type="button" data-nxe-open-square-dashboard>Open in Square (review)</button>`,draft&&!mismatch?`<button class="btn btn-soft" type="button" data-nxe-publish-square ${squareBusy?'disabled':''}>Publish / Share</button>`:'',url?`<button class="btn btn-soft" type="button" data-nxe-open-payment-link>Open Customer Link</button><button class="btn btn-soft" type="button" data-nxe-copy-payment-link>Copy / Text Link</button>`:'',`<button class="btn btn-soft" type="button" data-nxe-refresh-square>Refresh</button>`].filter(Boolean).join('');return `<section class="nxe-square"><div><b>Square ${esc(status.replaceAll('_',' '))}</b>${num?`<small>Invoice ${esc(num)}</small>`:''}<small>${money(Number(meta.total_paid||0))} paid • ${money(Number(meta.remaining_calculated??Math.max(0,Number(squareDraft.total||0)-Number(meta.total_paid||0))))} remaining</small><small>${Number(meta.deposit_amount||0)>0?`${money(meta.deposit_amount)} deposit requested, balance due later`:'Full payment requested'}.</small><small>Square total: ${money(meta.square_total??squareDraft.total)} • App total: ${money(squareDraft.total)}</small>${mismatch?`<strong class="nxe-square-mismatch">STOP: Square has an extra ${money(Math.max(0,Number(meta.square_total)-Number(squareDraft.total)))} in charges or tax. Do not send or collect payment. Review the existing invoice in Square.</strong>`:''}<small>To change a Square-linked invoice, cancel or revise it in Square first. To collect an in-person payment with a fresh signature, use Take Tap Payment here.</small></div><div class="nxe-square-actions">${actions}</div>${draft&&!mismatch?`<div class="nxe-email-send"><label>Customer email<input type="email" autocomplete="email" inputmode="email" data-nxe-recipient-email placeholder="customer@example.com" value="${esc(recipientEmail())}" ${squareBusy?'disabled':''}></label><button class="btn btn-primary" type="button" data-nxe-email-square ${squareBusy?'disabled':''}>${window.MobileMechanicRepairContract?.required()?'Create Contract Email':'Email Customer to Pay'}</button><small>${window.MobileMechanicRepairContract?.required()?'Opens sharing options for the contract and payment link; you send the message.':'Square emails this invoice and its secure payment link when you press the button.'} Deposit or full balance is based on the saved invoice.</small></div>`:''}</section>`;}
  if(squareDraft&&squareDraft.status!=='draft')return `<section class="nxe-payment"><b>${squareDraft.status==='paid'?'Paid':'Partially paid'}</b><small>Payment history and remaining balance are below.</small></section>`;
  const total=estimateTotal(),deposit=chosenDeposit(),final=Math.max(0,total-deposit),mode=state.deposit_mode||'none';
  return `<section class="nxe-payment"><b>Deposit / payment terms</b><label>Deposit option<select data-nxe-deposit-mode><option value="none" ${mode==='none'?'selected':''}>No deposit, pay in full</option><option value="fixed" ${mode==='fixed'?'selected':''}>Fixed deposit ($)</option><option value="percent" ${mode==='percent'?'selected':''}>Percentage deposit (%)</option></select></label>${mode==='none'?'':`<label>${mode==='percent'?'Deposit percentage':'Deposit amount'}<span class="nxe-money-input"><input id="nxeDepositAmount" data-nxe-deposit-amount type="number" min="0" max="${mode==='percent'?99.99:Math.max(0,total-.01).toFixed(2)}" step="0.01" inputmode="decimal" value="${esc(mode==='percent'?(state.deposit_percent??''):(state.deposit_amount??''))}" placeholder="${mode==='percent'?'Percent':'Amount'}">${mode==='percent'?'%':'$'}</span></label>`}<div class="nxe-balance"><span>Deposit due</span><strong data-nxe-total="deposit">${money(deposit)}</strong></div><div class="nxe-balance"><span>Balance due</span><strong data-nxe-total="balance">${money(final)}</strong></div><div class="nxe-actions"><button class="btn btn-primary btn-wide" type="button" data-nxe-save-draft ${squareBusy?'disabled':''}>${squareBusy?'Saving to Square…':'Save Draft in Square'}</button></div><small>Your edits save here automatically. Press Save Draft in Square to create an unsent Square invoice. Nothing is sent or charged until you choose to publish or collect payment.</small></section>`;
 }
 function tapAmount(){if(squareTotalMismatch())return 0;if(!squareDraft)return estimateTotal();const status=String(squareDraft.processor_status||squareDraft.status||'').toUpperCase();if(['PAID','CANCELED','CANCELLED','REFUNDED','PARTIALLY_REFUNDED'].includes(status))return 0;return Math.max(0,Number(squareDraft.total||0)-Number(squareDraft.processor_metadata?.total_paid||0));}
 function tapActions(){if(squareDraft?.processor_metadata?.source==='square_import'||isSquareCheckoutLink(squareDraft))return '';const total=tapAmount();if(!(total>0))return '';const requested=tapRequested===null?total:tapRequested;return `<section class="nxe-tap"><div><b>In-person tap payment</b><small>Choose a partial payment or the full remaining balance.</small><label>Amount to collect ($)<input type="number" data-nxe-tap-amount min="0.01" max="${total.toFixed(2)}" step="0.01" inputmode="decimal" value="${esc(requested)}" ${tapBusy?'disabled':''}></label><small>Remaining balance: ${money(total)}</small></div><button class="btn btn-primary" type="button" data-nxe-tap-square ${tapBusy?'disabled':''}>${tapBusy?'Opening…':`Take Tap Payment ${money(requested)}`}</button></section>`;}
+// Interpret stated prices and labor time only. Never invent provider data or a price.
+function parseQuickEstimate(text,defaultRate){
+ const parts=[],labor=[];
+ const normalized=String(text||'').replace(/\r/g,'').replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b/g,n=>n.replaceAll(',','')).replace(/\b(\d+(?:\.\d+)?)\s+dollars\s+and\s+(\d{1,2})\s+cents\b/gi,(_,d,c)=>'$'+d+'.'+c.padStart(2,'0')).replace(/\b(\d+(?:\.\d+)?)\s+dollars\b/gi,'$$$1');
+ for(let segment of normalized.split(/\n|;|\.(?=\s+[a-z])|,\s*(?=(?:part|labor|service)\b)|\s+and\s+(?=(?:part|labor|service)\b)/i)){
+  segment=segment.trim();if(!segment)continue;
+  const isLabor=/\b(?:labor|labour|hours?|hrs?|service|flat rate|replace|install|diagnose|repair|inspect|adjust)\b/i.test(segment)&&!/^parts?\b/i.test(segment);
+  const prices=[...segment.matchAll(/\$\s*(\d+(?:\.\d{1,2})?)(?![\d.])/g)],price=prices.length===1?prices[0]:null;
+  const hours=segment.match(/\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b/i);
+  const rate=prices.length>1?null:segment.match(/(?:\bat\s*\$?\s*|\$\s*)(\d+(?:\.\d{1,2})?)\s*(?:\/\s*(?:hr|hour)|per\s+hour|an\s+hour)/i);
+  const qty=isLabor?null:segment.match(/^\s*(?:parts?\s*[:\-]?\s*)?(\d+)\s*(?:x\s+|(?=[a-z]))/i);
+  let name=segment.replace(/^\s*(?:parts?|labor|labour|service)\s*[:\-]?\s*/i,'')
+   .replace(/\b\d+(?:\.\d+)?\s*(?:hours?|hrs?)\b/i,'')
+   .replace(/(?:\bat\s*)?\$\s*\d+(?:\.\d{1,2})?/g,'')
+   .replace(/\bat\s*\d+(?:\.\d+)?\s*(?:\/\s*(?:hr|hour)|per\s+hour|an\s+hour)/gi,'')
+   .replace(/\b(?:per hour|an hour|each|flat rate)\b|\/\s*(?:hr|hour)\b/gi,'').replace(/\b(?:at|for)\s*$/i,'').trim();
+  if(qty)name=name.replace(/^\d+\s*(?:x\s+)?/i,'').trim();
+  name=name.replace(/^\W+|\W+$/g,'').trim();
+  if(isLabor){
+   const h=hours?Number(hours[1]):null,r=prices.length>1?null:rate?Number(rate[1]):(h!==null&&price&&/\b(?:at|per)\b|\/hr/i.test(segment)?Number(price[1]):Number(defaultRate));
+   if(h!==null&&price&&!rate&&!/\bat\s*\$/i.test(segment)){
+    labor.push({name:(name||'Labor')+' ('+h+' hours)',flat_fee:true,hours:null,rate:null,amount:roundMoney(Number(price[1]))});
+   }else if(h!==null){
+    labor.push({name:name||'Labor',flat_fee:false,hours:h,rate:Number.isFinite(r)&&r>=0?r:null,amount:Number.isFinite(r)&&r>=0?roundMoney(h*r):null});
+   }else labor.push({name:name||'Labor',flat_fee:true,hours:null,rate:null,amount:price?roundMoney(Number(price[1])):null});
+  }else{
+   const quantity=qty?Math.max(1,Number(qty[1])):1;
+   const stated=price?roundMoney(Number(price[1])):null;
+   const unit_price=stated===null?null:quantity===1||/\b(?:each|per unit|at)\b/i.test(segment)?stated:/\btotal\b/i.test(segment)&&Math.round(stated*100)%quantity===0?roundMoney(stated/quantity):null;
+   parts.push({name,quantity,unit_price,amount:unit_price===null?null:roundMoney(unit_price*quantity)});
+  }
+ }
+ return {parts,labor};
+}
+function quickEstimateMarkup(){
+ return `<section class="nxe-group nxe-quick"><div class="nxe-head"><h4>Quick Estimate</h4><button type="button" class="btn btn-soft" data-nxe-dictate>🎙 Dictate</button></div><label for="nxeQuickText">Say or type the work and known prices</label><textarea id="nxeQuickText" data-nxe-quick-text rows="3" placeholder="Labor water pump replacement 2 hours at $100 per hour; part water pump $85">${esc(state.quick_estimate_text||'')}</textarea><small>Review the itemized rows below. Unknown prices stay blank; look up verified prices and labor times before billing.</small><button type="button" class="btn btn-primary" data-nxe-quick-apply>Add to invoice</button></section>`;
+}
+let dictationBusy=false;
+async function dictateQuick(){
+ if(dictationBusy||financialsLocked()||!state)return;
+ const before=context(),draft=state,button=document.querySelector('[data-nxe-dictate]');
+ const append=text=>{const after=context();if(state!==draft||before.sid!==after.sid||String(before.job?.id)!==String(after.job?.id)||financialsLocked())return;const input=document.querySelector('[data-nxe-quick-text]');if(!input)return;input.value=[input.value.trim(),String(text||'').trim()].filter(Boolean).join('; ');draft.quick_estimate_text=input.value;input.focus();};
+ const cap=window.Capacitor;dictationBusy=true;if(button)button.disabled=true;
+ try{
+  if(cap?.isNativePlatform?.()&&cap.isPluginAvailable?.('NativeDictation')){
+   const plugin=cap.Plugins?.NativeDictation||cap.registerPlugin('NativeDictation');
+   const result=await plugin.start({language:'en-US'});if(!result?.cancelled)append(result?.text);return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){document.querySelector('[data-nxe-quick-text]')?.focus();toast('Use the microphone on your keyboard to dictate, or type your estimate.');return;}
+  await new Promise((resolve,reject)=>{const recognition=new SR();recognition.lang='en-US';recognition.interimResults=false;recognition.onresult=e=>append(e.results[0][0].transcript);recognition.onerror=e=>reject(new Error(e.error||'Voice input failed'));recognition.onend=resolve;recognition.start();});
+ }catch(error){toast('Dictation unavailable. Use the keyboard microphone or type your estimate.','bad');}
+ finally{dictationBusy=false;const current=document.querySelector('[data-nxe-dictate]');if(current)current.disabled=false;}
+}
+function applyQuickEstimate(){
+ if(!state||financialsLocked())return;
+ const input=document.querySelector('[data-nxe-quick-text]'),text=input?.value.trim();if(!text)return toast('Dictate or type an estimate first.','bad');
+ const lines=parseQuickEstimate(text,shopRate());
+ if(!lines.parts.length&&!lines.labor.length)return toast('Enter at least one service or part.','bad');
+ state.parts.push(...lines.parts);state.labor.push(...lines.labor);state.quick_estimate_text='';rerender();
+ queueInvoiceSave(true).catch(()=>{});toast('Estimate lines added. Review descriptions, hours and prices before saving to Square.','good');
+}
 function markup(){
  const pt=partsTotal(),lt=laborTotal(),tt=taxTotal(),tr=travelTotal(),imported=squareDraft?.processor_metadata?.source==='square_import',locked=financialsLocked();
  const total=locked?Number(squareDraft?.processor_metadata?.square_total??squareDraft?.total??0):estimateTotal();
  return `<section class="nxe" data-next-invoice><div class="nxe-title"><div><div class="eyebrow">PAYMENT</div><h3>Square Invoice</h3><small>${imported?'Imported from your existing Square invoice.':'Uses the Parts and Labor entered in the work order above, or the charges saved on this invoice. Edit here before sending it to Square.'}</small></div>${!locked&&estimateComplete()?'<button type="button" class="btn btn-primary" data-nxe-save-draft '+(squareBusy?'disabled':'')+'>Save in Square</button>':''}</div>
  ${receivedPayments()}
  ${locked?`<section class="nxe-summary">${(squareDraft?.line_items||[]).map(item=>`<div><span>${esc(item.description)} × ${esc(item.quantity||1)}</span><strong>${money(item.amount)}</strong></div>`).join('')}<div><span>Tax</span><strong>${money(squareDraft?.tax)}</strong></div><div class="nxe-total"><span>Square invoice total</span><strong>${money(total)}</strong></div></section>`:`
+ ${quickEstimateMarkup()}
  ${group('Labor / services','labor',state.labor)}
  ${group('Parts','parts',state.parts)}
  <section class="nxe-summary nxe-edit-totals">
  <div><span>Labor</span><strong data-nxe-total="labor">${money(lt)}</strong></div><div><span>Parts</span><strong data-nxe-total="parts">${money(pt)}</strong></div>
- <div class="nxe-adjust"><label><input type="checkbox" data-nxe-travel-enabled ${state.travel_enabled?'checked':''}> Travel charge</label><input aria-label="Travel charge" type="number" min="0" step="0.01" inputmode="decimal" data-nxe-travel-fee value="${esc(state.travel_fee??0)}" ${state.travel_enabled?'':'disabled'}></div>
- <div class="nxe-adjust"><label><input type="checkbox" data-nxe-tax-enabled ${state.tax_enabled?'checked':''}> Tax (%)</label><input aria-label="Tax percentage" type="number" min="0" max="100" step="0.01" inputmode="decimal" data-nxe-tax-rate value="${esc(state.tax_rate??0)}" ${state.tax_enabled?'':'disabled'}><strong data-nxe-total="tax">${money(tt)}</strong></div>
- <div><span>Travel</span><strong data-nxe-total="travel">${money(tr)}</strong></div><div class="nxe-total"><span>Invoice total</span><strong data-nxe-total="grand">${money(total)}</strong></div>
+ ${tr>0?`<div><span>Existing travel charge</span><strong data-nxe-total="travel">${money(tr)}</strong></div>`:''}
+ ${tt>0?`<div><span>Existing tax</span><strong data-nxe-total="tax">${money(tt)}</strong></div>`:''}
+ <div class="nxe-total"><span>Invoice total</span><strong data-nxe-total="grand">${money(total)}</strong></div>
  </section>`}
  ${squareActions()}<div class="nxe-actions nxe-document-actions"><button class="btn btn-soft" type="button" data-invoice-print>Print / PDF</button><button class="btn btn-soft" type="button" data-invoice-sign>Customer Signature</button></div><button class="btn btn-soft btn-wide" type="button" data-nxe-import-square>Import existing Square invoice</button>${tapActions()}</section>`;
 }
@@ -200,6 +263,7 @@ function css(){if(document.getElementById('next-estimate-style'))return;const s=
 .nxe-adjust label{display:flex;align-items:center;gap:7px;min-width:120px}.nxe-adjust input[type=number]{max-width:130px}.nxe-adjust input[type=checkbox]{width:18px;height:18px}
 .nxe-square-mismatch{display:block;margin-top:8px;padding:10px;border-radius:8px;border:2px solid #ef4444;background:#3b1417;color:#fff;font-size:13px;line-height:1.4}.nxe-email-send{display:flex;flex-wrap:wrap;align-items:end;gap:10px;width:100%;margin-top:12px;padding-top:12px;border-top:1px solid #39434d}.nxe-email-send label{display:flex;flex:1 1 190px;flex-direction:column;font-size:12px;gap:6px;color:#c7cdd7}.nxe-email-send input{min-height:40px;padding:8px;color:#fff;background:#111820;border:1px solid #39434d;border-radius:8px}.nxe-email-send button{min-height:40px}.nxe-email-send small{width:100%;font-size:11px;color:#abb5c1}.nxe-payment{display:grid;gap:10px}.nxe-payment label{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:10px}.nxe-payment select{max-width:230px}.nxe-payment small{color:#aeb6c0;font-size:10px}
 .nxe-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.nxe-actions .btn{width:100%}
+.nxe-quick textarea{width:100%;min-height:92px;resize:vertical;padding:10px;color:inherit;background:#11161c;border:1px solid #42454b;border-radius:8px}.nxe-quick>label{display:block;margin:8px 0 4px}.nxe-quick>small{display:block;margin:6px 0 10px}.nxe-quick .btn{min-height:42px}
 @media(max-width:620px){.nxe-edit-row label.nxe-description{flex-basis:100%}.nxe-actions{grid-template-columns:1fr}.nxe-adjust input[type=number]{max-width:100px}}
 `;document.head.appendChild(s);}
 async function save(silent=false){
@@ -240,8 +304,8 @@ async function save(silent=false){
 function rerender(){const el=document.querySelector('[data-next-invoice]');if(el)el.outerHTML=markup();}
 function add(type){
  if(!state||financialsLocked())return;
- if(type==='parts')state.parts.push({name:'New Part',amount:null,quantity:1,unit_price:null});
- else state.labor.push({name:'New Labor',flat_fee:true,hours:null,rate:null,amount:null});
+ if(type==='parts')state.parts.push({name:'',amount:null,quantity:1,unit_price:null});
+ else state.labor.push({name:'Labor',flat_fee:true,hours:null,rate:null,amount:null});
  rerender();
  const list=document.querySelectorAll(`[data-nxe-name][data-nxe-type="${type}"]`);list[list.length-1]?.focus();
  queueInvoiceSave(true).catch(()=>{});
@@ -254,8 +318,8 @@ function renderImportRows(){const list=document.querySelector('[data-nxe-import-
 async function openImport(){const {sid,job}=context();if(!sb||!job?.id||!canManagePayments())return;closeImport();importContext={sid,jobId:job.id};const captured=importContext;importRows=[];document.body.insertAdjacentHTML('beforeend',`<div class="nxe-history-modal" data-nxe-import-modal><section class="nxe-history-card" role="dialog" aria-modal="true" aria-label="Import existing Square invoice"><header class="nxe-history-head"><h3>Import Square invoice</h3><button class="nxe-history-close" type="button" data-nxe-import-close aria-label="Close">×</button></header><p>Select the invoice you already made in Square for ${esc(job.customerName||'this job')}. Check the number and amount before attaching.</p><label>Search customer, phone, or invoice number<input type="search" data-nxe-import-search placeholder="Name or invoice number"></label><button class="btn btn-soft" type="button" data-nxe-import-reload>Refresh from Square</button><div data-nxe-import-list aria-live="polite">Loading from Square…</div></section></div>`);try{const data=await squareSyncRequest({action:'list_import_invoices'},sid);if(importContext!==captured)return;importRows=data.invoices||[];renderImportRows();document.querySelector('[data-nxe-import-search]')?.focus();}catch(error){if(importContext===captured){const list=document.querySelector('[data-nxe-import-list]');if(list)list.textContent=error.message;}}}
 async function attachImport(externalId){if(importBusy||!importContext||!canManagePayments())return;const captured=importContext;importBusy=true;renderImportRows();try{const data=await squareSyncRequest({action:'import_invoice',job_id:captured.jobId,external_invoice_id:externalId},captured.sid);const current=context();if(String(current.sid)===String(captured.sid)&&String(current.job?.id)===String(captured.jobId)){squareDraft=data.invoice;rerender();}if(importContext===captured)closeImport();toast('Existing Square invoice attached to the job.','good');}catch(error){toast(error.message||'Could not attach the invoice.','bad');}finally{importBusy=false;renderImportRows();}}
 function invoiceLines(){
- const parts=state.parts.filter(x=>x.amount!==null&&Number(x.amount)>=0).map(x=>({kind:'part',description:x.name,quantity:Math.max(1,Number(x.quantity)||1),unit_price:Number(x.unit_price)||0,amount:roundMoney(x.amount)}));
- const labor=state.labor.filter(x=>x.amount!==null&&Number(x.amount)>=0).map(x=>({kind:'labor',description:x.name,quantity:1,amount:roundMoney(x.amount),...(!x.flat_fee?{labor_hours:Number(x.hours||0),labor_rate:Number(x.rate??shopRate())}:{flat_fee:true})}));
+ const parts=state.parts.filter(x=>x.name?.trim()&&x.amount!==null&&Number(x.amount)>=0).map(x=>({kind:'part',description:x.name,quantity:Math.max(1,Number(x.quantity)||1),unit_price:Number(x.unit_price)||0,amount:roundMoney(x.amount)}));
+ const labor=state.labor.filter(x=>x.name?.trim()&&x.amount!==null&&Number(x.amount)>=0).map(x=>({kind:'labor',description:x.name,quantity:1,amount:roundMoney(x.amount),...(!x.flat_fee?{labor_hours:Number(x.hours||0),labor_rate:Number(x.rate??shopRate())}:{flat_fee:true})}));
  if(travelTotal()>0)labor.push({kind:'travel',description:'Mobile service travel',quantity:1,unit_price:travelTotal(),amount:travelTotal()});
  return [...parts,...labor];
 }
@@ -346,7 +410,7 @@ async function publishSquare(){if(squareBusy||!squareDraft?.id)return;squareBusy
 async function refreshSquare(){if(!squareDraft?.id)return;try{await confirmReturnedTap();if(squareDraft.processor_metadata?.source==='square_import'){const data=await squareSyncRequest({action:'import_invoice',job_id:context().job.id,external_invoice_id:squareDraft.processor_metadata.square_invoice_id});squareDraft=data.invoice;rerender();toast('Square invoice refreshed.','good');return;}const {data,error}=await sb.functions.invoke('square-invoice',{body:{action:'status',invoice_id:squareDraft.id}});if(error)throw await squareError(error,'Could not refresh Square status.');if(data?.error)throw new Error(data.error);squareDraft=await loadSquareDraft(context().job);rerender();toast(`Square invoice is ${String(data.status||'updated').replaceAll('_',' ')}.`,'good');}catch(e){toast(e.message||'Could not refresh Square status.','bad');}finally{await window.MobileMechanicRefreshJobStatuses?.();}}
 function posCallbackUrl(){const url=new URL('square-pos-callback.html',location.href);url.search='';url.hash='';return url.toString();}
 function posUrl(data){const ua=navigator.userAgent||'';if(/android/i.test(ua))return data.android_url;if(/iphone|ipad|ipod/i.test(ua))return data.ios_url;return data.ios_url||data.android_url;}
-async function takeTapPayment(){if(tapBusy)return;const requested=roundMoney(tapRequested===null?tapAmount():tapRequested);if(!(requested>0)||requested>tapAmount()){toast('Enter an amount greater than zero and no more than the remaining balance.','bad');return;}if(!(tapAmount()>0)){toast('This invoice has no collectible balance.','bad');return;}tapBusy=true;rerender();try{await save(true);const inv=await ensureTapInvoice();if(window.MobileMechanicJobPaperwork&&!(await window.MobileMechanicJobPaperwork.prepareCardSignature(inv.id,requested)))return;const {data,error}=await sb.functions.invoke('square-invoice',{body:{action:'pos_checkout_link',invoice_id:inv.id,amount:requested,callback_url:posCallbackUrl(),note:`Mobile Mechanic AI job ${context().job?.customerName||''}`.trim()}});if(error)throw await squareError(error,'Could not open Square POS.');if(data?.error)throw new Error(data.error);const url=posUrl(data);if(!url)throw new Error('Square did not return a POS link.');toast('Opening Square Point of Sale for tap payment.','good');location.href=url;}catch(e){toast(e.message||'Could not open Square POS.','bad');}finally{tapBusy=false;rerender();}}
+async function takeTapPayment(){if(tapBusy)return;if(!financialsLocked()&&!estimateComplete())return toast('Complete all labor and part prices before taking a payment.','bad');const requested=roundMoney(tapRequested===null?tapAmount():tapRequested);if(!(requested>0)||requested>tapAmount()){toast('Enter an amount greater than zero and no more than the remaining balance.','bad');return;}if(!(tapAmount()>0)){toast('This invoice has no collectible balance.','bad');return;}tapBusy=true;rerender();try{await save(true);const inv=await ensureTapInvoice();if(/^autotechniques/i.test(String(context().shop?.slug||context().shop?.name||''))&&!window.MobileMechanicJobPaperwork?.prepareCardSignature)throw new Error('Customer signing is not ready. Reopen the job before taking a payment.');if(window.MobileMechanicJobPaperwork&&!(await window.MobileMechanicJobPaperwork.prepareCardSignature(inv.id,requested)))return;const {data,error}=await sb.functions.invoke('square-invoice',{body:{action:'pos_checkout_link',invoice_id:inv.id,amount:requested,callback_url:posCallbackUrl(),note:`Mobile Mechanic AI job ${context().job?.customerName||''}`.trim()}});if(error)throw await squareError(error,'Could not open Square POS.');if(data?.error)throw new Error(data.error);const url=posUrl(data);if(!url)throw new Error('Square did not return a POS link.');toast('Opening Square Point of Sale for tap payment.','good');location.href=url;}catch(e){toast(e.message||'Could not open Square POS.','bad');}finally{tapBusy=false;rerender();}}
 function openHistory(){document.querySelector('[data-nxe-history-modal]')?.remove();const jobs=priorJobs(),wrap=document.createElement('div');wrap.className='nxe-history-modal';wrap.dataset.nxeHistoryModal='1';wrap.innerHTML=`<div class="nxe-history-card"><div class="nxe-history-head"><h3>Previous Jobs</h3><button class="nxe-history-close" type="button" data-nxe-history-close aria-label="Close">×</button></div>${jobs.length?jobs.map(j=>`<div class="nxe-history-row"><b>${esc(vehicleText(j.vehicle)||'Vehicle')} • ${esc(j.status||'Job')}</b><small>${esc(j.complaint||'No complaint saved.')}</small></div>`).join(''):'<div class="nxe-empty">No previous jobs for this customer or vehicle.</div>'}</div>`;document.body.appendChild(wrap);}
 function closeHistory(){document.querySelector('[data-nxe-history-modal]')?.remove();}
 function refreshInvoiceAmounts(){
@@ -392,10 +456,6 @@ function editInvoiceField(el){
   else line.rate=el.value===''?shopRate():Math.max(0,Number(el.value)||0);
   recalc(line);return true;
  }
- if(el.matches('[data-nxe-tax-enabled]')){state.tax_enabled=el.checked;return true;}
- if(el.matches('[data-nxe-tax-rate]')){state.tax_rate=el.value===''?0:Math.min(100,Math.max(0,Number(el.value)||0));return true;}
- if(el.matches('[data-nxe-travel-enabled]')){state.travel_enabled=el.checked;return true;}
- if(el.matches('[data-nxe-travel-fee]')){state.travel_fee=el.value===''?0:roundMoney(Math.max(0,Number(el.value)||0));return true;}
  if(el.matches('[data-nxe-deposit-mode]')){state.deposit_mode=el.value;return true;}
  if(el.matches('[data-nxe-deposit-amount]')){if(state.deposit_mode==='percent')state.deposit_percent=el.value===''?null:Math.min(100,Math.max(0,Number(el.value)||0));else state.deposit_amount=el.value===''?null:roundMoney(Math.max(0,Number(el.value)||0));return true;}
  return false;
@@ -403,6 +463,7 @@ function editInvoiceField(el){
 function bind(){
  document.addEventListener('input',e=>{
    const el=e.target;
+   if(el.matches?.('[data-nxe-quick-text]')){if(state&&!financialsLocked())state.quick_estimate_text=el.value;return;}
    if(el.matches?.('[data-nxe-tap-amount]')){tapRequested=el.value===''?0:Number(el.value);const button=document.querySelector('[data-nxe-tap-square]');if(button)button.textContent=`Take Tap Payment ${money(tapRequested)}`;return;}
    if(el.matches?.('[data-nxe-import-search]')){renderImportRows();return;}
    if(!el.closest?.('[data-next-invoice]')||el.matches('select,[type="checkbox"]'))return;
@@ -427,6 +488,8 @@ function bind(){
   if(e.target.closest?.('[data-nxe-import-square],[data-nxe-import-reload]')){e.preventDefault();openImport();return;}
   if(e.target.closest?.('[data-nxe-import-close]')||e.target.matches?.('[data-nxe-import-modal]')){e.preventDefault();closeImport();return;}
   const imported=e.target.closest?.('[data-nxe-import-id]');if(imported){e.preventDefault();attachImport(imported.dataset.nxeImportId);return;}
+  if(e.target.closest?.('[data-nxe-dictate]')){e.preventDefault();dictateQuick();return;}
+  if(e.target.closest?.('[data-nxe-quick-apply]')){e.preventDefault();applyQuickEstimate();return;}
   const a=e.target.closest?.('[data-nxe-add]');if(a){e.preventDefault();add(a.dataset.nxeAdd);return;}
   const r=e.target.closest?.('[data-nxe-remove]');if(r&&state&&!financialsLocked()){e.preventDefault();state[r.dataset.nxeType].splice(Number(r.dataset.nxeIndex),1);rerender();queueInvoiceSave(true).catch(()=>{});return;}
   if(e.target.closest?.('[data-nxe-save-draft]')){e.preventDefault();createSquareDraft();return;}
