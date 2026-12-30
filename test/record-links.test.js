@@ -45,11 +45,23 @@ test('public intake, logged out users, editable text, existing links and unrelat
 });
 test('customer name opens original intake first with submission timestamp and earlier submissions',async()=>{
   const {dom,w}=await browser('<div data-open-customer-intake="a"><b>Alex Smith</b></div>');w.document.querySelector('[data-open-customer-intake]').click();await pause();
-  const panel=w.document.querySelector('[data-record-profile]'),intake=panel.querySelector('[data-record-intake-content]');assert.match(intake.textContent,/Original customer complaint/);assert.match(intake.textContent,/ORIGINALVIN/);assert.match(intake.textContent,/Friday afternoon/);assert.equal(intake.querySelector('time').dateTime,'2026-10-02T15:30:00Z');assert.match(intake.textContent,/Previous intake/);assert.doesNotMatch(intake.textContent,/Other person intake/);assert.equal(panel.querySelector('section').children[1],intake);dom.window.close();
+  const panel=w.document.querySelector('[data-record-profile]'),intake=panel.querySelector('[data-record-intake-content]');assert.match(intake.textContent,/Original customer complaint/);assert.match(intake.textContent,/ORIGINALVIN/);assert.match(intake.textContent,/Friday afternoon/);assert.equal(intake.querySelector('time').dateTime,'2026-10-02T15:30:00Z');assert.match(intake.textContent,/Previous intake/);assert.doesNotMatch(intake.textContent,/Other person intake/);assert.equal(panel.querySelector('section').children[2],intake);dom.window.close();
 });
 test('unconverted intake name opens that exact submitted form and timestamp',async()=>{
   const {dom,w}=await browser('<span data-record-submission="older" role="link" tabindex="0">Alex Smith</span>');w.document.querySelector('[data-record-submission]').click();await pause();const intake=w.document.querySelector('[data-record-intake-content]');assert.match(intake.textContent,/Previous intake/);assert.doesNotMatch(intake.textContent,/Original customer complaint/);assert.equal(intake.querySelector('time').dateTime,'2026-09-01T14:00:00Z');dom.window.close();
 });
 test('disconnected lookup does not substitute the job creation date',async()=>{
   const {dom,w}=await browser('<div data-open-customer-intake="a"><b>Alex Smith</b></div>');w.MobileMechanicSupabase=undefined;w.document.querySelector('[data-open-customer-intake]').click();assert.match(w.document.querySelector('[data-record-intake-content]').textContent,/unavailable while disconnected/);dom.window.close();
+});
+
+test('clicking the name in Customers shows a visible map-linked address before intake and outside collapsed history',async()=>{
+  const {dom,w}=await browser('<div data-open-customer-intake="a"><b>Alex Smith</b></div>');
+  w.MobileMechanicSupabase=undefined;
+  w.document.querySelector('[data-record-link="customer"]').click();
+  const panel=w.document.querySelector('[data-record-profile]'),address=panel.querySelector('[data-record-address]');
+  assert.match(address.textContent,/123 Main St, Yuma AZ/);
+  assert.match(address.querySelector('a').href,/destination=123%20Main%20St/);
+  assert.equal(address.closest('details'),null);
+  assert.equal(panel.querySelector('section').children[1],address);
+  dom.window.close();
 });
