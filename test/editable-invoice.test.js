@@ -62,10 +62,11 @@ test('editing a flat-fee line does not turn it into hourly labor', () => {
   assert.equal(state.labor[0].amount,350);
 });
 
-test('billing inputs are editable and invoices persist amounts with tax and travel', () => {
-  for(const input of ['data-nxe-name','data-nxe-unit-price','data-nxe-quantity','data-nxe-rate','data-nxe-hours','data-nxe-flat-amount','data-nxe-tax-enabled','data-nxe-tax-rate','data-nxe-travel-enabled','data-nxe-travel-fee','data-nxe-deposit-mode','data-nxe-deposit-amount']){
+test('billing inputs are editable, new tax/travel controls are absent, and historical amounts persist', () => {
+  for(const input of ['data-nxe-name','data-nxe-unit-price','data-nxe-quantity','data-nxe-rate','data-nxe-hours','data-nxe-flat-amount','data-nxe-deposit-mode','data-nxe-deposit-amount']){
     assert.ok(editor.includes(input), input);
   }
+  for(const field of ['data-nxe-tax-enabled','data-nxe-tax-rate','data-nxe-travel-enabled','data-nxe-travel-fee'])assert.ok(!editor.includes(field),field);
   assert.match(editor,/subtotal:subtotal\(\),tax:taxTotal\(\),total/);
   assert.match(editor,/Save Draft in Square/);
   assert.match(editor,/Email Customer to Pay/);

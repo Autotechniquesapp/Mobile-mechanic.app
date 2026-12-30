@@ -329,16 +329,24 @@ function customers(){
 function jobs(){
   const s=currentShop();
   const active=s.jobs.filter(j=>!['Completed','Cancelled'].includes(j.status)&&!String(j.status||'').toLowerCase().includes('declined'));
-  const buckets=[
-    ['Needs Time',active.filter(j=>!j.scheduledStart)],
-    ['Awaiting Approval',active.filter(j=>j.status==='Awaiting Approval')],
-    ['Scheduled',active.filter(j=>j.scheduledStart&&/scheduled|pre-workup/i.test(String(j.status||'')))],
-    ['In Progress',active.filter(j=>/in progress|diagnosis|findings|approved|ready for work/i.test(String(j.status||'')))],
-    ['Ready / Invoice',active.filter(j=>/estimate ready|invoice|ready for pickup|ready/i.test(String(j.status||''))&&!/ready for work/i.test(String(j.status||'')))]
-  ];
-  const seen=new Set(buckets.flatMap(([,rows])=>rows.map(j=>String(j.id))));
-  const other=active.filter(j=>!seen.has(String(j.id)));if(other.length)buckets[3][1].push(...other);
-  const card=j=>`<div class="ops-job-card job-list-item" role="button" tabindex="0" data-open-job="${esc(j.id)}"><div class="ops-job-card-top"><b>${esc(j.customerName||'Customer')}</b><span class="badge ${j.status==='Awaiting Approval'?'orange':'red'}">${esc(j.status||'Job')}</span></div><strong>${esc(vehicleText(j.vehicle)||assetTerm(s))}</strong><p>${esc(j.complaint||'No complaint recorded')}</p><small>${esc(j.scheduledStart?scheduleWindow(j):(globalThis.MobileMechanicScheduleTime?.requestedLabel?.(j.availability)||j.availability||'No time selected'))}</small><div class="list-actions">${!j.scheduledStart?`<button type="button" class="btn btn-soft" data-action="schedule-job" data-job="${esc(j.id)}">${ic('calendar')} Schedule</button>`:''}<button type="button" class="btn btn-danger" data-action="delete-job" data-job="${esc(j.id)}">Delete</button></div></div>`;
+  const clock=globalThis.MobileMechanicScheduleTime;
+  const dayKey=value=>clock?.wallValue?.(value)?.slice(0,10)||new Date(value).toLocaleDateString('en-CA');
+  const todayKey=dayKey(new Date());
+  const buckets=['Needs Time','Awaiting Approval','Today','Upcoming','Past / Overdue','In Progress','Ready / Invoice'].map(title=>[title,[]]);
+  for(const j of active){
+    const status=String(j.status||'');
+    let index;
+    if(/estimate ready|invoice|ready for pickup/i.test(status))index=6;
+    else if(/in progress|diagnosis|findings|approved|ready for work/i.test(status))index=5;
+    else if(j.scheduledStart&&Number.isFinite(Date.parse(j.scheduledStart))){
+      const day=dayKey(j.scheduledStart);index=day===todayKey?2:day>todayKey?3:4;
+    }else if(status==='Awaiting Approval')index=1;
+    else index=0;
+    buckets[index][1].push(j);
+  }
+  for(const [,rows] of buckets)rows.sort((a,b)=>(Date.parse(a.scheduledStart)||Infinity)-(Date.parse(b.scheduledStart)||Infinity));
+  const locationFor=j=>globalThis.MobileMechanicScheduleDetails?.destination?.(j)||j.location||j.address||j.currentLocation?.raw||'No service location';
+  const card=j=>`<div class="ops-job-card job-list-item" role="button" tabindex="0" data-open-job="${esc(j.id)}"><div class="ops-job-card-top"><b>${esc(j.customerName||'Customer')}</b><span class="badge ${j.status==='Awaiting Approval'?'orange':'red'}">${esc(j.status||'Job')}</span></div><strong>${esc(vehicleText(j.vehicle)||assetTerm(s))}</strong><p>${esc(j.complaint||'No complaint recorded')}</p><small class="ops-job-scheduled">${esc(j.scheduledStart?scheduleWindow(j):(globalThis.MobileMechanicScheduleTime?.requestedLabel?.(j.availability)||j.availability||'No time selected'))}</small><small class="ops-job-location">${esc(locationFor(j))}</small><div class="list-actions"><button type="button" class="btn btn-soft" data-action="schedule-job" data-job="${esc(j.id)}">${ic('calendar')} ${j.scheduledStart?'Reschedule':'Schedule'}</button><button type="button" class="btn btn-danger" data-action="delete-job" data-job="${esc(j.id)}">Delete</button></div></div>`;
   const content=`${pageTitle('Work Board','Move through the day without hunting through screens.')}<div class="ops-board-actions"><button class="btn btn-primary" data-route="new-intake">${ic('wrench')} New Job</button><button class="btn btn-soft" data-route="calendar">${ic('calendar')} Schedule</button><button class="btn btn-soft" data-route="quote">${ic('money')} Estimate</button><button class="btn btn-soft" data-route="send-intake">${ic('send')} Send Intake</button></div><div class="ops-board">${buckets.map(([title,rows])=>`<details class="ops-board-col" ${rows.length?'open':''}><summary><b>${title}</b><span>${rows.length}</span></summary><div>${rows.map(card).join('')||'<div class="ops-board-empty">Nothing here</div>'}</div></details>`).join('')}</div>`;
   shopShell(content,'jobs');
 }

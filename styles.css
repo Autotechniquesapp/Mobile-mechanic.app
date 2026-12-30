@@ -341,3 +341,5 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}.app-root{min-he
 .ops-intake-share-actions{display:flex;gap:8px;flex-wrap:wrap}
 .ops-intake-share-actions .btn{min-height:44px;white-space:nowrap}
 @media(max-width:620px){.ops-intake-share{align-items:stretch}.ops-intake-share-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.ops-intake-share-actions .btn{width:100%;justify-content:center}}
+
+.ops-job-card .ops-job-scheduled{font-size:12px;color:var(--text,#eee);font-weight:700}.ops-job-card .ops-job-location{font-size:11px;overflow-wrap:anywhere;margin-top:4px}.ops-board{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important}
