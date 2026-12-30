@@ -535,6 +535,6 @@ setTimeout(()=>{refreshQueueOnResume();startVisiblePolling();},250);
   if (window.__MMAIntakeRepairLoaded) return;
   window.__MMAIntakeRepairLoaded = true;
   const s=document.createElement('script');
-  s.src='intake-repair.js?v=20260914-share-card1&openIntakes=20261229';
+  s.src='intake-repair.js?v=20260914-share-card1&openIntakes=20261229&sharing=20261230';
   document.head.appendChild(s);
 })();

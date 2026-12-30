@@ -69,6 +69,22 @@ function subscriptionOK(s){ return !!s && (s.subscriptionStatus==='active' || s.
 function currentShop(){ return db.session?.shopId ? db.shops[db.session.shopId] : null; }
 function currentUser(){ const s=currentShop(); return s?.users?.find(u=>u.id===db.session?.userId) || null; }
 function intakeUrl(s){ return `https://mobile-mechanic.app/intake/${encodeURIComponent(s.slug)}`; }
+async function copyShopIntakeLink(url){
+  try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);toast('Shop intake link copied.','good');return true;}
+  }catch(_){}
+  // Older Android WebViews may not expose the Clipboard API.
+  const field=document.getElementById('intakeLink'),input=field||document.createElement('textarea');
+  if(!field){input.value=url;input.readOnly=true;input.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(input);}
+  const focused=document.activeElement;
+  try{
+    input.focus();input.select();input.setSelectionRange(0,url.length);
+    if(document.execCommand?.('copy')){toast('Shop intake link copied.','good');return true;}
+  }catch(_){}
+  finally{if(!field){input.remove();focused?.focus?.();}}
+  if(!field){go('send-intake');}
+  toast('Press and hold the intake link to copy it.','bad');return false;
+}
 function approvalUrl(s,j){ const payload = btoa(unescape(encodeURIComponent(JSON.stringify({shop:s.id,slug:s.slug,job:j.id})))); return `${location.origin}${location.pathname}?estimate=${encodeURIComponent(payload)}`; }
 function yearOptions(){ let out=''; for(let y=new Date().getFullYear()+1;y>=1930;y--) out += `<option value="${y}">${y}</option>`; return out; }
 function ic(name, cls=''){ return `<svg class="svg-icon ${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`; }
@@ -154,14 +170,14 @@ function topbar(s,active='dashboard'){
 function mobileDrawer(s,active){
   const links=[
     ['dashboard','home','Dashboard'],['calendar','calendar','Schedule'],['jobs','jobs','Work Board'],
-    ['customers','users','Customers'],['fleet','truck','Fleet Service'],['quote','money','Estimates & Invoices'],['inspection','clipboard','Digital Inspections'],['parts','wrench','Parts & Warranty'],['reports','report','Reports'],['service-info','book','Service Information'],
+    ['customers','users','Customers'],['send-intake','send','Share Intake Form'],['fleet','truck','Fleet Service'],['quote','money','Estimates & Invoices'],['inspection','clipboard','Digital Inspections'],['parts','wrench','Parts & Warranty'],['reports','report','Reports'],['service-info','book','Service Information'],
     ['time-clock','clock','Time Clock'],['integrations','settings','Integrations'],['settings','settings','Settings']
   ].filter(([route])=>routeEnabled(route,s));
   const role=currentUser()?.role==='owner'?'Shop Owner':currentUser()?.role||'Technician';
   return `<div class="drawer-backdrop" data-action="close-menu" aria-hidden="true"></div><aside class="mobile-drawer" aria-hidden="true" aria-label="Main navigation"><div class="drawer-head">${logo(s)}<div><b>Mobile Mechanic AI <em class="app-version">V3</em></b><span>${esc(role)}</span></div><button data-action="close-menu" aria-label="Close navigation">×</button></div><nav>${links.map(([r,i,t])=>`<button class="drawer-link ${active===r?'active':''}" data-route="${r}">${ic(i)}<span>${t}</span><strong>›</strong></button>`).join('')}</nav><div class="drawer-account"><b>${esc(s.name)}</b><span>${esc(currentUser()?.name||'Technician')} · ${plans[s.plan]?.name||''}</span></div></aside>`;
 }
 function rail(s,active){
-  const links=[['dashboard','home','Dashboard'],['calendar','calendar','Schedule'],['jobs','jobs','Work Board'],['customers','users','Customers'],['fleet','truck','Fleet Service'],['quote','money','Estimates & Invoices'],['inspection','clipboard','Digital Inspections'],['parts','wrench','Parts & Warranty'],['reports','report','Reports'],['service-info','book','Service Information'],['time-clock','clock','Time Clock'],['integrations','settings','Integrations'],['more','more','More']].filter(([route])=>routeEnabled(route,s));
+  const links=[['dashboard','home','Dashboard'],['calendar','calendar','Schedule'],['jobs','jobs','Work Board'],['customers','users','Customers'],['send-intake','send','Share Intake Form'],['fleet','truck','Fleet Service'],['quote','money','Estimates & Invoices'],['inspection','clipboard','Digital Inspections'],['parts','wrench','Parts & Warranty'],['reports','report','Reports'],['service-info','book','Service Information'],['time-clock','clock','Time Clock'],['integrations','settings','Integrations'],['more','more','More']].filter(([route])=>routeEnabled(route,s));
   return `<aside class="side-rail ops-rail"><div class="rail-brand">${logo(s)}<b>MOBILE<br>MECHANIC AI <em class="app-version">V3</em></b></div><button class="ops-quick-add" data-route="new-intake">${ic('wrench')}<span>New Job</span></button><div class="rail-nav">${links.map(([r,i,t])=>`<button class="rail-link ${active===r?'active':''}" data-route="${r}">${ic(i)}<span>${t}</span></button>`).join('')}</div><div class="rail-foot"><b>${esc(currentUser()?.name||'Technician')}</b>${esc(currentUser()?.role||'')} • ${plans[s.plan]?.name||''}<br>${s.subscriptionStatus==='active'?'Subscription active':`${trialDays(s)} trial days remaining`}</div></aside>`;
 }
 function bottomNav(active){
@@ -238,7 +254,8 @@ function dashboard(){
   const approval=activeJobs.filter(j=>j.status==='Awaiting Approval');
   const working=activeJobs.filter(j=>/in progress|diagnosis|findings|approved|ready for work/i.test(String(j.status||'')));
   const card=j=>`<div class="ops-mini-job" role="button" tabindex="0" data-open-job="${esc(j.id)}"><div><b>${esc(j.customerName||'Customer')}</b><span>${esc(vehicleText(j.vehicle)||assetTerm(s))}</span></div><small>${esc(j.scheduledStart?scheduleWindow(j):(globalThis.MobileMechanicScheduleTime?.requestedLabel?.(j.availability)||j.availability||j.status||'Needs time'))}</small></div>`;
-  const content=`<div class="ops-page-head"><div><h1>Dashboard</h1><p>${now.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})}</p></div><div class="ops-head-actions"><button class="btn btn-soft" data-route="send-intake">${ic('send')} Send Intake</button><button class="btn btn-primary" data-route="new-intake">${ic('wrench')} New Job</button></div></div>
+  const content=`<div class="ops-page-head"><div><h1>Dashboard</h1><p>${now.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})}</p></div><div class="ops-head-actions"><button class="btn btn-primary" data-route="new-intake">${ic('wrench')} New Job</button></div></div>
+  <section class="card ops-intake-share" aria-label="Customer intake form"><b>Customer Intake Form</b><div class="ops-intake-share-actions"><button type="button" class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button type="button" class="btn btn-primary" data-route="send-intake">${ic('send')} Send Intake</button></div></section>
   <div class="ops-overview">
     <button type="button" data-production-intake-queue="1" data-dashboard-intake-count><b>—</b><span>Open Intakes</span></button>
     <button data-route="calendar"><b>${today.length}</b><span>Today</span></button>
@@ -292,9 +309,9 @@ function sendIntake(){
   const s=currentShop();
   const url=intakeUrl(s);
   const content=`${pageTitle('Customer Intake Link','Every submission is tied to this shop only.')}
-  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label>Unique Shop Intake URL</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="field"><label for="intakeTextPhone">Customer phone number</label><input id="intakeTextPhone" type="tel" list="intakeTextCustomers" placeholder="Choose or enter a number" autocomplete="off"><datalist id="intakeTextCustomers">${(s.customers || []).filter(customer => customer.phone).map(customer => `<option value="${esc(customer.phone)}">${esc(customer.name || customer.phone)}</option>`).join('')}</datalist></div><div class="btn-row"><button type="button" class="btn btn-primary" data-action="text-intake">Create a text</button><button class="btn btn-soft" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
+  <section class="card card-pad"><div class="card-title">${ic('link')} ${esc(s.name)} Intake</div><div class="section-note">Send this URL by text, email, QR code, or social message.</div><div class="divider"></div><div class="field"><label for="intakeLink">Customer Intake Form Link</label><input id="intakeLink" value="${esc(url)}" readonly></div><div class="field"><label for="intakeTextPhone">Customer phone number</label><input id="intakeTextPhone" type="tel" list="intakeTextCustomers" placeholder="Choose or enter a number" autocomplete="off"><datalist id="intakeTextCustomers">${(s.customers || []).filter(customer => customer.phone).map(customer => `<option value="${esc(customer.phone)}">${esc(customer.name || customer.phone)}</option>`).join('')}</datalist></div><div class="btn-row"><button type="button" class="btn btn-primary" data-action="text-intake">Create a text</button><button class="btn btn-soft" data-action="share-intake">${ic('send')} Share Intake</button><button class="btn btn-soft" data-action="copy-intake">${ic('link')} Copy Link</button><button class="btn btn-soft" data-action="preview-intake">Preview Form</button></div></section>
   <section class="card card-pad" style="margin-top:10px"><div class="card-title">SHOP IDENTITY CONNECTION</div><div class="section-note">The URL uses the shop slug for routing, while production records use immutable shop ID <b>${esc(s.id)}</b>.</div><div class="divider"></div><div class="list-item"><div class="list-icon">${ic('shield')}</div><div class="list-main"><b>Customer sees ${esc(s.name)}</b><p>Shop name, logo, phone, and customer intake are connected automatically.</p></div></div><div class="list-item"><div class="list-icon">${ic('users')}</div><div class="list-main"><b>Submission stays inside this shop</b><p>Production tenant security will enforce shop_id on every customer, vehicle, job, invoice, and file.</p></div></div></section>`;
-  shopShell(content,'customers');
+  shopShell(content,'send-intake');
 }
 
 function customers(){
@@ -322,7 +339,7 @@ function jobs(){
   const seen=new Set(buckets.flatMap(([,rows])=>rows.map(j=>String(j.id))));
   const other=active.filter(j=>!seen.has(String(j.id)));if(other.length)buckets[3][1].push(...other);
   const card=j=>`<div class="ops-job-card job-list-item" role="button" tabindex="0" data-open-job="${esc(j.id)}"><div class="ops-job-card-top"><b>${esc(j.customerName||'Customer')}</b><span class="badge ${j.status==='Awaiting Approval'?'orange':'red'}">${esc(j.status||'Job')}</span></div><strong>${esc(vehicleText(j.vehicle)||assetTerm(s))}</strong><p>${esc(j.complaint||'No complaint recorded')}</p><small>${esc(j.scheduledStart?scheduleWindow(j):(globalThis.MobileMechanicScheduleTime?.requestedLabel?.(j.availability)||j.availability||'No time selected'))}</small><div class="list-actions">${!j.scheduledStart?`<button type="button" class="btn btn-soft" data-action="schedule-job" data-job="${esc(j.id)}">${ic('calendar')} Schedule</button>`:''}<button type="button" class="btn btn-danger" data-action="delete-job" data-job="${esc(j.id)}">Delete</button></div></div>`;
-  const content=`${pageTitle('Work Board','Move through the day without hunting through screens.')}<div class="ops-board-actions"><button class="btn btn-primary" data-route="new-intake">${ic('wrench')} New Job</button><button class="btn btn-soft" data-route="calendar">${ic('calendar')} Schedule</button><button class="btn btn-soft" data-route="quote">${ic('money')} Estimate</button></div><div class="ops-board">${buckets.map(([title,rows])=>`<details class="ops-board-col" ${rows.length?'open':''}><summary><b>${title}</b><span>${rows.length}</span></summary><div>${rows.map(card).join('')||'<div class="ops-board-empty">Nothing here</div>'}</div></details>`).join('')}</div>`;
+  const content=`${pageTitle('Work Board','Move through the day without hunting through screens.')}<div class="ops-board-actions"><button class="btn btn-primary" data-route="new-intake">${ic('wrench')} New Job</button><button class="btn btn-soft" data-route="calendar">${ic('calendar')} Schedule</button><button class="btn btn-soft" data-route="quote">${ic('money')} Estimate</button><button class="btn btn-soft" data-route="send-intake">${ic('send')} Send Intake</button></div><div class="ops-board">${buckets.map(([title,rows])=>`<details class="ops-board-col" ${rows.length?'open':''}><summary><b>${title}</b><span>${rows.length}</span></summary><div>${rows.map(card).join('')||'<div class="ops-board-empty">Nothing here</div>'}</div></details>`).join('')}</div>`;
   shopShell(content,'jobs');
 }
 function jobById(id){ const s=currentShop(); return s?.jobs.find(j=>j.id===id) || null; }
@@ -822,15 +839,14 @@ document.addEventListener('click',e=>{
   if(intakeAction){
     e.preventDefault();
     const s=currentShop();
-    if(!s)return toast('Open a shop before using the intake link.','bad');
+    if(!s?.slug)return toast('Open a shop before using the intake link.','bad');
     if(intakeAction.dataset.action==='preview-intake')return publicIntake(s);
     const url=intakeUrl(s);
     if(intakeAction.dataset.action==='share-intake'&&navigator.share){
-      navigator.share({title:`${s.name} Customer Intake`,text:`Please fill out this vehicle intake for ${s.name}.`,url}).catch(()=>{});
+      navigator.share({title:`${s.name} Customer Intake`,text:`Please fill out this vehicle intake for ${s.name}.`,url}).catch(err=>{if(err?.name!=='AbortError')copyShopIntakeLink(url);});
       return;
     }
-    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(()=>toast('Shop intake link copied.','good')).catch(()=>toast('Press and hold the link above to copy it.','bad'));
-    else toast('Press and hold the link above to copy it.','bad');
+    copyShopIntakeLink(url);
     return;
   }
   const route=e.target.closest?.('[data-route]');

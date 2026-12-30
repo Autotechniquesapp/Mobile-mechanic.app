@@ -32,35 +32,6 @@ function normalizeDisplayedLink() {
   if (stable && input.value !== stable) input.value = stable;
 }
 
-async function copyStable() {
-  const url = currentStableUrl();
-  if (!url) return;
-  try {
-    await navigator.clipboard.writeText(url);
-  } catch {
-    const input = document.getElementById('intakeLink');
-    input?.select?.();
-    document.execCommand?.('copy');
-  }
-}
-
-async function shareStable() {
-  const url = currentStableUrl();
-  if (!url) return;
-  let shopName = 'your mechanic';
-  try {
-    const db = JSON.parse(localStorage.getItem('mobile_mechanic_ai_approved_v7') || '{}');
-    shopName = db.shops?.[db.session?.shopId]?.name || shopName;
-  } catch {}
-  const text = `Please fill out this vehicle intake for ${shopName}`;
-  if (navigator.share) {
-    try { await navigator.share({ title: `${shopName} Customer Intake`, text, url }); return; } catch (e) {
-      if (e?.name === 'AbortError') return;
-    }
-  }
-  await copyStable();
-}
-
 function openCustomerNavigation(locationText='') {
   const destination = String(locationText || '').trim();
   if (!destination) return false;
@@ -70,7 +41,7 @@ function openCustomerNavigation(locationText='') {
   return true;
 }
 
-// Capture before app.js' older handlers so the stable intake link and Maps navigation win.
+// Maps navigation remains delegated here; app.js owns intake copy and share.
 document.addEventListener('click', e => {
   const maps = e.target.closest?.('[data-action="open-maps"]');
   if (maps) {
@@ -83,19 +54,6 @@ document.addEventListener('click', e => {
     return;
   }
 
-  const share = e.target.closest?.('[data-action="share-intake"]');
-  if (share) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    shareStable();
-    return;
-  }
-  const copy = e.target.closest?.('[data-action="copy-intake"]');
-  if (copy) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    copyStable();
-  }
 }, true);
 
 new MutationObserver(normalizeDisplayedLink).observe(document.documentElement, { childList: true, subtree: true });
