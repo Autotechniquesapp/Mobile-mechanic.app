@@ -334,3 +334,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}.app-root{min-he
 .fleet-accounts{display:grid;gap:10px}.fleet-account[hidden]{display:none!important}.fleet-account>summary,.fleet-unit>summary{cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fleet-account>summary>b,.fleet-unit>summary>b{flex:1}.fleet-account>summary>span,.fleet-unit>summary>span{font-size:12px;color:var(--muted,#aaa)}.fleet-unit{border:1px solid var(--border,#454545);border-radius:8px;margin-top:8px;padding:10px}.fleet-unit>summary>small{flex:1 0 100%;overflow-wrap:anywhere}.fleet-unit-body{margin-top:8px}.fleet-history-job{width:100%;text-align:left;background:transparent;color:inherit}.fleet-account .small{overflow-wrap:anywhere}
 
 .nxe-labor-lookup{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:8px}.nxe-labor-lookup button{min-height:38px}
+
+/* Always-visible customer intake sharing, independent of optional quick actions. */
+.ops-intake-share{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin:0 0 11px;flex-wrap:wrap}
+.ops-intake-share>b{font-size:13px}
+.ops-intake-share-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ops-intake-share-actions .btn{min-height:44px;white-space:nowrap}
+@media(max-width:620px){.ops-intake-share{align-items:stretch}.ops-intake-share-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.ops-intake-share-actions .btn{width:100%;justify-content:center}}
