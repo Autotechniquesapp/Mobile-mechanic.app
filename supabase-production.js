@@ -473,7 +473,7 @@ document.addEventListener('submit',async e=>{
     const cache=readCache(),shop=cache.shops?.[cache.session?.shopId],member=shop?.users?.find(x=>x.id===form.dataset.user),email=String(member?.email||'').trim();
     if(!email)return showStatus('This technician does not have an email address on the shop profile. Add the email first, then send the reset link.','bad');
     const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
-    try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:`${location.origin}${location.pathname}#profile`});if(error)throw error;document.querySelector('.modal-backdrop')?.remove();showStatus(`Password reset email sent to ${email}.`,'good');}
+    try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:`${location.origin}/`});if(error)throw error;document.querySelector('.modal-backdrop')?.remove();showStatus(`Password reset email sent to ${email}.`,'good');}
     catch(err){showStatus(err.message||'Could not send the password reset email.','bad');if(button)button.disabled=false;}
     return;
   }

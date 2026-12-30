@@ -40,7 +40,8 @@ test('the owner job screen has one work-order parts and labor area plus a paymen
   assert.doesNotMatch(payment, /Previous jobs for this customer \/ vehicle/);
   assert.doesNotMatch(payment, /jwo-payment-only/);
   assert.match(payment, /data-nxe-open-square-dashboard/);
-  assert.doesNotMatch(payment, /Direct-Hit/);
+  assert.match(payment, /!locked&&!x\.flat_fee\?[^\n]*data-identifix-open-row/);
+  assert.match(payment, /Direct-Hit lookup/);
   assert.doesNotMatch(payment, /Add Time/);
   assert.doesNotMatch(payment, /Separate From Original Invoice/);
   assert.doesNotMatch(payment, /ADDITIONAL WORK ESTIMATE/);

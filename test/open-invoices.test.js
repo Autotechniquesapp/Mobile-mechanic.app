@@ -8,7 +8,10 @@ const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const payments = fs.readFileSync(path.join(root, 'shop-job-payment.js'), 'utf8');
 
 test('dashboard includes one open invoices tile', () => {
-  assert.equal((app.match(/data-open-invoices/g) || []).length, 2);
+  const dashboard=app.slice(app.indexOf('function dashboard(){'),app.indexOf('function vehicleText('));
+  assert.equal((dashboard.match(/data-open-invoices(?=[ >])/g) || []).length, 1);
+  const more=app.slice(app.indexOf('function more(){'),app.indexOf('function calendar(){'));
+  assert.match(more,/canViewShopFinancials\(\)\?[^\n]*data-open-invoices/);
   assert.match(app, /<b>OPEN INVOICES<\/b>/);
 });
 

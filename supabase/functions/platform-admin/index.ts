@@ -111,6 +111,40 @@ Deno.serve(async (req: Request) => {
 
   const { data: existing, error: existingError } = await admin.from('shops').select('shop_id,name,plan,billing_status,trial_expires_at,comped_at,comped_permanent').eq('shop_id',shopId).single();
   if (existingError || !existing) return json({ error: 'Shop not found.' }, 404);
+  // User-management operations are separate from permanent-comp billing protection.
+  // Resolve users from their membership and the Auth directory, never from browser-supplied emails.
+  if (action === 'shop_users') {
+    const { data: members, error: memberError } = await admin.from('shop_members')
+      .select('user_id,role,status').eq('shop_id',shopId).order('role').limit(100);
+    if (memberError) return json({ error: 'Could not load shop users.' },500);
+    const users = await Promise.all((members ?? []).map(async (m) => {
+      const { data, error } = await admin.auth.admin.getUserById(m.user_id);
+      const account = error ? null : data.user;
+      const displayName = String(account?.user_metadata?.full_name ?? '');
+      return { user_id:m.user_id, role:m.role, status:m.status, email:account?.email ?? null, name:displayName, lookup_failed:!!error };
+    }));
+    await log('shop_users_viewed',shopId,{count:users.length});
+    return json({ ok:true, users });
+  }
+
+  if (action === 'send_shop_user_reset') {
+    const targetId = String(body.user_id ?? '');
+    if (!targetId) return json({ error: 'User ID required.' },400);
+    const { data: member, error: memberError } = await admin.from('shop_members')
+      .select('user_id,status').eq('shop_id',shopId).eq('user_id',targetId).maybeSingle();
+    if (memberError) return json({ error: 'Could not verify the user membership.' },500);
+    if (!member || member.status !== 'active') return json({ error: 'Active shop member not found.' },404);
+    const { data, error: lookupError } = await admin.auth.admin.getUserById(targetId);
+    if (lookupError || !data.user?.email) return json({ error: 'The account has no available sign-in email.' },404);
+    // Email the single-use recovery link to the user's actual Auth email. Do not disclose
+    // a generated link, password, session, or token to the administrator.
+    const recoveryClient = createClient(url,anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const { error: resetError } = await recoveryClient.auth.resetPasswordForEmail(data.user.email,{redirectTo:'https://www.mobile-mechanic.app/'});
+    if (resetError) return json({ error: 'Password reset email could not be requested. Try again later.' },400);
+    await log('shop_user_reset_requested',shopId,{user_id:targetId});
+    return json({ ok:true });
+  }
+
   if (existing.comped_permanent) return json({ error: 'Permanent complimentary shops are protected from platform billing changes.' }, 403);
 
   let patch: Record<string,unknown> = {};

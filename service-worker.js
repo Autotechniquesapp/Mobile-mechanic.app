@@ -1,4 +1,4 @@
-const CACHE='mobile-mechanic-ai-shell-v25-repair-contract';
+const CACHE='mobile-mechanic-ai-shell-v26-compact-board';
 const SHELL=['./','./index.html','./styles.css','./manifest.webmanifest','./app-icon.svg'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).catch(()=>null));self.skipWaiting();});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
@@ -8,6 +8,8 @@ self.addEventListener('fetch',event=>{
   const url=new URL(req.url);
   if(url.origin!==location.origin)return;
   if(url.pathname.includes('/rest/')||url.pathname.includes('/auth/')||url.pathname.includes('/functions/'))return;
+  if(url.pathname==='/reset-password.html'||url.pathname==='/reset-password.js')return;
+  if(req.mode==='navigate'&&url.pathname!=='/'&&url.pathname!=='/index.html')return;
   if(req.mode==='navigate'){
     event.respondWith(fetch(req).then(res=>{const copy=res.clone();caches.open(CACHE).then(c=>c.put('./index.html',copy));return res;}).catch(()=>caches.match('./index.html')));
     return;

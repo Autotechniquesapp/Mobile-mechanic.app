@@ -12,7 +12,7 @@ const startWeek=d=>{const x=new Date(d);x.setUTCHours(0,0,0,0);x.setUTCDate(x.ge
 const addDays=(d,n)=>{const x=new Date(d);x.setUTCDate(x.getUTCDate()+n);return x;};
 const today=()=>wallDate(new Date());
 const vehicle=v=>[v?.year,v?.make,v?.model,v?.trim||v?.submodel].filter(Boolean).join(' ')||'Vehicle details pending';
-const time=v=>new Date(v).toLocaleTimeString([],{timeZone:clock.zone(),hour:'numeric',minute:'2-digit'});
+const time=v=>clock.formatTime?.(v)||new Date(v).toLocaleTimeString([],{timeZone:clock.zone(),hour:'numeric',minute:'2-digit'});
 const dateLabel=d=>new Date(d).toLocaleDateString([],{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'});
 let week=startWeek(today()),selected=today(),view=window.innerWidth<700?'day':'week',highlight=null;
 

@@ -43,5 +43,34 @@ function requestedValue(raw){
   const pad=n=>String(n).padStart(2,'0');
   return requestedValue(`${year}-${pad(month)}-${pad(day)}T${pad(+hour%12+(meridiem.toLowerCase()==='pm'?12:0))}:${minute}`);
 }
-window.MobileMechanicScheduleTime={zone,wallValue,toInstant,requestedValue};
+function preferenceKey(){
+  try{
+    const session=JSON.parse(localStorage.getItem('mobile_mechanic_ai_approved_v7')||'{}').session;
+    return session?.shopId&&session?.userId?'mma.appearance.'+encodeURIComponent(session.shopId)+'.'+encodeURIComponent(session.userId):null;
+  }catch{return null;}
+}
+function preferences(){
+  try{const key=preferenceKey(),v=key?JSON.parse(localStorage.getItem(key)||'{}'):{};
+    return {dateFormat:v.dateFormat==='numeric'?'numeric':'long',hour12:v.hour12!==false,showQuickActions:v.showQuickActions!==false};
+  }catch{return {dateFormat:'long',hour12:true,showQuickActions:true};}
+}
+function savePreferences(v){const key=preferenceKey();if(!key)return false;localStorage.setItem(key,JSON.stringify({dateFormat:v.dateFormat==='numeric'?'numeric':'long',hour12:v.hour12!==false,showQuickActions:v.showQuickActions!==false}));return true;}
+function formatDate(value,wall=false){
+  const date=new Date(wall?value+'Z':value),prefs=preferences();
+  return Number.isFinite(date.getTime())?date.toLocaleDateString('en-US',{timeZone:wall?'UTC':zone(),month:prefs.dateFormat==='numeric'?'2-digit':'short',day:prefs.dateFormat==='numeric'?'2-digit':'numeric',year:'numeric'}):'';
+}
+function formatTime(value,wall=false){
+  const date=new Date(wall?value+'Z':value),prefs=preferences();
+  return Number.isFinite(date.getTime())?date.toLocaleTimeString('en-US',{timeZone:wall?'UTC':zone(),hour:'numeric',minute:'2-digit',hour12:prefs.hour12}):'';
+}
+function requestedLabel(raw){
+  const original=String(raw||'').trim();if(!original)return '';
+  let wall;try{wall=requestedValue(original);}catch{return original;}
+  if(!wall)return original;
+  const date=new Date(wall+'Z'),prefs=preferences();
+  const time=date.toLocaleTimeString('en-US',{timeZone:'UTC',hour:'numeric',minute:'2-digit',hour12:prefs.hour12});
+  const day=date.toLocaleDateString('en-US',{timeZone:'UTC',month:prefs.dateFormat==='numeric'?'2-digit':'short',day:prefs.dateFormat==='numeric'?'2-digit':'numeric',year:'numeric'});
+  return time+' · '+day;
+}
+window.MobileMechanicScheduleTime={zone,wallValue,toInstant,requestedValue,requestedLabel,preferences,savePreferences,formatDate,formatTime};
 })();
