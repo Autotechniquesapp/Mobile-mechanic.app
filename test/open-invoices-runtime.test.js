@@ -8,14 +8,15 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function browser(){
   const dom=new JSDOM('<body></body>',{url:'https://mobile-mechanic.app/#dashboard',runScripts:'outside-only'}),w=dom.window,calls=[];
   w.MutationObserver=class{observe(){}};w.setTimeout=()=>0;w.setInterval=()=>0;w.confirm=()=>true;
-  w.localStorage.setItem('mobile_mechanic_ai_approved_v7',JSON.stringify({session:{role:'shop',shopId:'shop',userId:'owner'},shops:{shop:{users:[{id:'owner',role:'owner'}],jobs:[{id:'job',status:'In Progress',customerName:'Chris'}]}}}));
-  const tables={payment_processor_invoices:[{external_invoice_id:'ext',local_invoice_id:'inv',status:'UNPAID',total:100,paid:30,balance:70},{external_invoice_id:'imported',status:'UNPAID',total:20,balance:20},{external_invoice_id:'draft',status:'DRAFT',total:10,balance:10}],invoices:[{id:'inv',job_id:'job',processor_status:'UNPAID',processor_payment_id:'ext',total:100}],payment_transactions:[{external_payment_id:'pay',status:'COMPLETED',amount:30}]};
+  w.localStorage.setItem('mobile_mechanic_ai_approved_v7',JSON.stringify({session:{role:'shop',shopId:'shop',userId:'owner'},shops:{shop:{users:[{id:'owner',role:'owner'}],jobs:[{id:'job',status:'In Progress',customerName:'Chris',location:'100 Service St'}]}}}));
+  const tables={payment_processor_invoices:[{external_invoice_id:'ext',local_invoice_id:'inv',status:'UNPAID',total:100,paid:30,balance:70},{external_invoice_id:'imported',local_customer_id:'c2',status:'UNPAID',total:20,balance:20},{external_invoice_id:'draft',status:'DRAFT',total:10,balance:10}],invoices:[{id:'inv',job_id:'job',processor_status:'UNPAID',processor_payment_id:'ext',total:100}],customers:[{id:'c2',name:'Example Customer',address:'200 Customer St'}],payment_transactions:[{external_payment_id:'pay',status:'COMPLETED',amount:30}]};
   w.MobileMechanicSupabase={from(table){const q={select(){return q},eq(){return q},order(){return q},in(){return q},then(resolve){return Promise.resolve({data:tables[table]||[],error:null}).then(resolve)}};return q},functions:{invoke:async(name,options)=>{calls.push({name,body:options.body});return {data:{ok:true},error:null}}}};
-  w.eval(fs.readFileSync('square-sync.js','utf8'));await w.MobileMechanicSquareSync.openInvoices();return {dom,w,calls};
+  w.eval(fs.readFileSync('customer-address.js','utf8'));w.eval(fs.readFileSync('square-sync.js','utf8'));await w.MobileMechanicSquareSync.openInvoices();return {dom,w,calls};
 }
 test('open list excludes drafts/payment history, deduplicates invoice, and offers job actions',async()=>{
   const {dom,w}=await browser();const list=w.document.querySelector('[data-square-invoice-list]');
   assert.equal(list.querySelectorAll('.square-invoice-row').length,2);
+  assert.deepEqual([...list.querySelectorAll('[data-customer-address] a')].map(a=>new URL(a.href).searchParams.get('destination')),['100 Service St','200 Customer St']);
   assert.equal(list.querySelectorAll('[data-square-open-job]').length,1);
   assert.ok(list.querySelector('[data-action="complete-job"][data-job="job"]'));
   assert.ok(list.querySelector('[data-action="delete-job"][data-job="job"]'));

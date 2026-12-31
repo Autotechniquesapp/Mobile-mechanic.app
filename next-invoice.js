@@ -210,9 +210,11 @@ function applyQuickEstimate(){
  queueInvoiceSave(true).catch(()=>{});toast('Estimate lines added. Review descriptions, hours and prices before saving to Square.','good');
 }
 function markup(){
+ const {shop,job}=context();
  const pt=partsTotal(),lt=laborTotal(),tt=taxTotal(),tr=travelTotal(),imported=squareDraft?.processor_metadata?.source==='square_import',locked=financialsLocked();
  const total=locked?Number(squareDraft?.processor_metadata?.square_total??squareDraft?.total??0):estimateTotal();
  return `<section class="nxe" data-next-invoice><div class="nxe-title"><div><div class="eyebrow">PAYMENT</div><h3>Square Invoice</h3><small>${imported?'Imported from your existing Square invoice.':'Uses the Parts and Labor entered in the work order above, or the charges saved on this invoice. Edit here before sending it to Square.'}</small></div>${!locked&&estimateComplete()?'<button type="button" class="btn btn-primary" data-nxe-save-draft '+(squareBusy?'disabled':'')+'>Save in Square</button>':''}</div>
+ ${window.MobileMechanicCustomerAddress?.markup(window.MobileMechanicCustomerAddress.forJob(shop,job))||''}
  ${receivedPayments()}
  ${locked?`<section class="nxe-summary">${(squareDraft?.line_items||[]).map(item=>`<div><span>${esc(item.description)} × ${esc(item.quantity||1)}</span><strong>${money(item.amount)}</strong></div>`).join('')}<div><span>Tax</span><strong>${money(squareDraft?.tax)}</strong></div><div class="nxe-total"><span>Square invoice total</span><strong>${money(total)}</strong></div></section>`:`
  ${quickEstimateMarkup()}

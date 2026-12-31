@@ -160,7 +160,7 @@ async function loadWorkspace(user, allowCreate=true){
     sb.from('technician_time_entries').select('*').eq('shop_id',sid).order('clock_in',{ascending:true}),
     sb.from('addon_catalog').select('code,name,description,monthly_price,quantity,unit_label,available_on_plans').eq('active',true).order('sort_order'),
     sb.from('shop_addons').select('addon_code,status').eq('shop_id',sid).eq('status','active'),
-    sb.from('intake_submissions').select('phone,email').eq('shop_id',sid)
+    sb.from('intake_submissions').select('phone,email,address,current_location,converted_job_id').eq('shop_id',sid).order('created_at',{ascending:false})
   ]);
   for(const r of [shopRes,customersRes,vehiclesRes,jobsRes,teamRes,profilesRes,timeEntriesRes,addonCatalogRes,shopAddonsRes,intakesRes]) if(r.error) throw r.error;
   const shop=shopRes.data, vehicles=vehiclesRes.data||[], customers=customersRes.data||[], jobs=jobsRes.data||[];
@@ -171,7 +171,7 @@ async function loadWorkspace(user, allowCreate=true){
   const intakeEmails=new Set((intakesRes.data||[]).map(row=>customerEmailKey(row.email)).filter(Boolean));
   const intakeCustomers=customers.filter(c=>intakeIds.has(String(c.id))||(customerPhoneKey(c.phone)&&intakePhones.has(customerPhoneKey(c.phone)))||(customerEmailKey(c.email)&&intakeEmails.has(customerEmailKey(c.email))));
   const uiCustomers=intakeCustomers.map(c=>({
-    id:c.id,name:c.name,phone:c.phone||'',email:c.email||'',address:c.address||'',
+    id:c.id,name:c.name,phone:c.phone||'',email:c.email||'',address:c.address?.trim?.()||window.MobileMechanicCustomerAddress?.intakeForCustomer(intakesRes.data,c)||'',
     vehicles:vehicles.filter(v=>v.customer_id===c.id).map(v=>({id:v.id,year:v.year||'',make:v.make||'',model:v.model||'',trim:v.submodel||'',engine:v.engine||'',drive:v.drivetrain||'',vin:v.vin||'',plate:v.license_plate||'',mileage:v.mileage||''}))
   }));
   const uiJobs=jobs.map(j=>{
@@ -180,7 +180,7 @@ async function loadWorkspace(user, allowCreate=true){
       id:j.id,customerId:j.customer_id,customerName:c.name||'Customer',phone:c.phone||'',email:c.email||'',
       vehicle:{id:v.id,year:v.year||'',make:v.make||'',model:v.model||'',trim:v.submodel||'',engine:v.engine||'',drive:v.drivetrain||'',vin:v.vin||'',plate:v.license_plate||'',mileage:v.mileage||''},
       complaint:j.customer_states||'',requestType:'Repair / Diagnostic',availability:j.availability||'',
-      location:j.current_location?.raw||'',currentLocation:j.current_location||{},createdAt:j.created_at,status:statusToUi(j.status),assignedTo:j.assigned_user_id||null,
+      location:window.MobileMechanicCustomerAddress?.destination({current_location:j.current_location})||j.current_location?.raw||window.MobileMechanicCustomerAddress?.intakeForJob(intakesRes.data,j.id)||c.address?.trim?.()||window.MobileMechanicCustomerAddress?.intakeForCustomer(intakesRes.data,c)||'',currentLocation:j.current_location||{},createdAt:j.created_at,status:statusToUi(j.status),assignedTo:j.assigned_user_id||null,
       scheduledStart:j.scheduled_start_at||null,scheduledEnd:j.scheduled_end_at||null,estimatedLaborHours:Number(j.estimated_labor_hours||1),travelMinutes:Number(j.travel_minutes||0),bufferMinutes:Number(j.buffer_minutes??15),scheduleNotes:j.schedule_notes||'',scheduleReminderMinutes:j.schedule_reminder_minutes??null,
       findings:findingsWithoutPpi(j.findings),codes:j.codes||'',photos:[],inspectionDraft:ppiFromFindings(j.findings),estimate:j.estimate||null,approval:j.approval||null,
       completedAt:j.completed_at||null,carfax:{status:j.carfax_status||'Not Connected'}

@@ -4,14 +4,15 @@ const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const source=fs.readFileSync('record-links.js','utf8');
 const pause=()=>new Promise(resolve=>setTimeout(resolve,100));
-async function browser(markup,extra={}){
+async function browser(markup,extra={},addressOnlyInIntake=false){
   const dom=new JSDOM(`<div id="app">${markup}</div>`,{url:'https://mobile-mechanic.app/#jobs',runScripts:'outside-only'}),w=dom.window;
   const customers=[{id:'a',name:'Alex Smith',phone:'928-555-0100',email:'alex@example.com',address:'123 Main St, Yuma AZ',vehicles:[{year:2015,make:'Ford',model:'F-150'}]},{id:'b',name:'Alex Smith',phone:'928-555-0200'}];
   const jobs=[{id:'one',customerId:'a',customerName:'Alex Smith',phone:'928-555-0100',status:'In Progress',complaint:'Brakes',vehicle:{make:'Ford'}},{id:'two',customerId:'a',customerName:'Alex Smith',status:'Completed',complaint:'Oil change',vehicle:{make:'Ford'}},{id:'other',customerId:'b',customerName:'Alex Smith',status:'Scheduled',complaint:'Other customer'}];
   w.localStorage.setItem('mobile_mechanic_ai_approved_v7',JSON.stringify({session:{role:'shop',shopId:'s'},shops:{s:{id:'s',customers,jobs},other:{customers:[{id:'secret',name:'Other Shop'}],jobs:[{id:'hidden',customerId:'a',complaint:'Private'}]}},...extra}));
   const intakes=[{id:'original',converted_job_id:'one',customer_name:'Alex Smith',phone:'928-555-0100',created_at:'2026-10-02T15:30:00Z',vehicle:{year:2015,make:'Ford',vin:'ORIGINALVIN'},customer_states:'Original customer complaint',availability:'Friday afternoon'},{id:'older',converted_job_id:'two',customer_name:'Alex Smith',phone:'928-555-0100',created_at:'2026-09-01T14:00:00Z',customer_states:'Previous intake'},{id:'wrong',customer_name:'Alex Smith',phone:'928-555-0200',created_at:'2026-10-03T10:00:00Z',customer_states:'Other person intake'}];
   w.MobileMechanicSupabase={from(table){assert.equal(table,'intake_submissions');let intakeId;const q={select(){return q},eq(key,value){if(key==='shop_id')assert.equal(value,'s');if(key==='id')intakeId=value;return q},order(){return q},range:async()=>({data:intakeId?intakes.filter(i=>i.id===intakeId):intakes,error:null}),maybeSingle:async()=>({data:intakes.find(i=>i.id===intakeId),error:null})};return q}};
-  w.eval(source);await pause();return {dom,w};
+  if(addressOnlyInIntake){customers[0].address='';intakes[0].address='100 Original Intake St';intakes[2].address='999 Other Person St';const db=JSON.parse(w.localStorage.getItem('mobile_mechanic_ai_approved_v7'));db.shops.s.customers=customers;w.localStorage.setItem('mobile_mechanic_ai_approved_v7',JSON.stringify(db));}
+  w.eval(fs.readFileSync('customer-address.js','utf8'));w.eval(source);await pause();return {dom,w};
 }
 test('a name on a job opens the exact job',async()=>{
   const {dom,w}=await browser('<div data-open-job="two"><b>Alex Smith</b></div>');
@@ -63,5 +64,15 @@ test('clicking the name in Customers shows a visible map-linked address before i
   assert.match(address.querySelector('a').href,/destination=123%20Main%20St/);
   assert.equal(address.closest('details'),null);
   assert.equal(panel.querySelector('section').children[1],address);
+  dom.window.close();
+});
+
+test('customer address recovers from their actual original intake without using a same-named customer',async()=>{
+  const {dom,w}=await browser('<div data-open-customer-intake="a"><b>Alex Smith</b></div>',{},true);
+  w.document.querySelector('[data-record-link="customer"]').click();await pause();
+  const address=w.document.querySelector('[data-record-address]');
+  assert.match(address.textContent,/100 Original Intake St/);
+  assert.doesNotMatch(address.textContent,/999 Other Person St/);
+  assert.equal(new URL(address.querySelector('a').href).searchParams.get('destination'),'100 Original Intake St');
   dom.window.close();
 });

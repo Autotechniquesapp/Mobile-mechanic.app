@@ -61,13 +61,14 @@ async function loadInvoiceRows(){
   const mirroredLocal=new Set(mirror.map(row=>String(row.local_invoice_id||'')).filter(Boolean));
   const customerIds=[...new Set(mirror.map(row=>row.local_customer_id).filter(Boolean))];
   let customers=[];
-  if(customerIds.length){const result=await sb.from('customers').select('id,name').eq('shop_id',sid).in('id',customerIds);if(!result.error)customers=result.data||[];}
+  if(customerIds.length){const result=await sb.from('customers').select('id,name,address').eq('shop_id',sid).in('id',customerIds);if(!result.error)customers=result.data||[];}
   const customerNames=new Map(customers.map(row=>[String(row.id),row.name]));
+  const customerAddresses=new Map(customers.map(row=>[String(row.id),row.address]));
   const rows=mirror.map(row=>{
     const localInvoice=localById.get(String(row.local_invoice_id||''));
     const matchedPayments=paymentsByInvoice.get(String(row.local_invoice_id||''))||paymentsByOrder.get(String(row.external_order_id||''))||[];
     return {source:'mirror',localId:row.local_invoice_id||null,externalId:row.external_invoice_id,externalOrderId:row.external_order_id||null,
-    jobId:localById.get(String(row.local_invoice_id||''))?.job_id||null,invoiceNumber:row.invoice_number||'',customerName:customerNames.get(String(row.local_customer_id||''))||'',
+    jobId:localById.get(String(row.local_invoice_id||''))?.job_id||null,invoiceNumber:row.invoice_number||'',customerName:customerNames.get(String(row.local_customer_id||''))||'',customerAddress:customerAddresses.get(String(row.local_customer_id||''))||'',
     status:String(localInvoice?.status==='paid'?'PAID':Number(localInvoice?.processor_metadata?.received_payment_total)>0?localInvoice.status:row.status||'DRAFT').toUpperCase(),total:Number(row.total||0),paid:Number(localInvoice?.processor_metadata?.total_paid??row.paid??0),
     balance:Number(localInvoice?.processor_metadata?.remaining_calculated??row.balance??0),refundable:matchedPayments.reduce((sum,payment)=>sum+payment.refundable,0),payments:matchedPayments,
     url:safeSquareUrl(row.public_url),updatedAt:row.provider_updated_at||row.updated_at};
@@ -97,9 +98,10 @@ async function renderDashboardSummary(force=false){
 function invoiceRow(row){
   const notInSquare=row.status==='DRAFT'&&row.source==='local'&&!row.externalId;
   const title=notInSquare?'App draft — not yet in Square':row.invoiceNumber?`Invoice #${esc(row.invoiceNumber)}`:'Square invoice';
-  const job=context().shop?.jobs?.find(item=>String(item.id)===String(row.jobId));
+  const shop=context().shop,job=shop?.jobs?.find(item=>String(item.id)===String(row.jobId));
   const customerName=row.customerName||job?.customerName||'';
   const customer=customerName?`<small>${esc(customerName)}</small>`:'';
+  const address=window.MobileMechanicCustomerAddress?.forJob(shop,job)||row.customerAddress||'';
   const actions=[];
   if(job){actions.push(`<button class="btn btn-soft" data-square-open-job="${esc(job.id)}">Open Job</button>`);if(String(job.status).toLowerCase()!=='completed')actions.push(`<button class="btn btn-green" data-action="complete-job" data-job="${esc(job.id)}">Complete Job</button>`);else actions.push('<span class="badge green">Job completed · balance still due</span>');actions.push(`<button class="btn btn-danger" data-action="delete-job" data-job="${esc(job.id)}">Delete Job</button>`);}
   if(row.url)actions.push(`<button class="btn btn-primary" data-square-open-url="${esc(row.url)}" data-contract-invoice="${esc(row.localId||'')}">Open Invoice</button>`,`<button class="btn btn-soft" data-square-share-url="${esc(row.url)}" data-contract-invoice="${esc(row.localId||'')}">Share Payment Link</button>`);
@@ -109,7 +111,7 @@ function invoiceRow(row){
   if(['UNPAID','PARTIALLY_PAID','PAYMENT_PENDING','SCHEDULED','SENT','DEPOSIT_DUE'].includes(row.status)&&(row.localId||row.externalId))actions.push(`<button class="btn btn-danger" data-square-cancel="${esc(row.localId||'')}" data-square-external-id="${esc(row.externalId||'')}">Cancel Invoice</button>`);
   if(!notInSquare&&row.status==='DRAFT'&&(row.localId||row.externalId))actions.push(`<button class="btn btn-danger" data-square-delete-draft="${esc(row.localId||'')}" data-square-external-id="${esc(row.externalId||'')}">Delete Draft</button>`);
   if(row.localId&&row.refundable>0)actions.push(`<button class="btn btn-soft" data-square-refund="${esc(row.localId)}" data-square-refundable="${Math.max(0,row.refundable).toFixed(2)}">Refund</button>`);
-  return `<article class="square-invoice-row"><div><b>${title}</b>${customer}${notInSquare?'<small>Saved in AutoTechniques only. Save Draft in Square creates an unsent Square invoice.</small>':''}<small>${esc(row.status.replaceAll('_',' '))} · ${money(row.total)} total</small><strong>${money(row.paid)} paid · ${money(row.balance)} remaining</strong></div><div class="square-invoice-actions">${actions.join('')}</div></article>`;
+  return `<article class="square-invoice-row"><div><b>${title}</b>${customer}${window.MobileMechanicCustomerAddress?.markup(address)||''}${notInSquare?'<small>Saved in AutoTechniques only. Save Draft in Square creates an unsent Square invoice.</small>':''}<small>${esc(row.status.replaceAll('_',' '))} · ${money(row.total)} total</small><strong>${money(row.paid)} paid · ${money(row.balance)} remaining</strong></div><div class="square-invoice-actions">${actions.join('')}</div></article>`;
 }
 function paymentRow(row){const when=row.paidAt?new Date(row.paidAt).toLocaleString():'Date unavailable',net=Math.max(0,row.amount-row.refunded),details=[`${money(net)} after refunds`,row.tip>0?`${money(row.tip)} tip`:null,row.fee>0?`${money(row.fee)} Square fee`:null].filter(Boolean).join(' · '),receipt=row.receiptUrl?`<button class="btn btn-soft" data-square-open-url="${esc(row.receiptUrl)}">View Receipt</button>`:'';return `<article class="square-invoice-row"><div><b>${money(row.amount)} payment</b><small>${esc(when)} · ${esc(row.status.replaceAll('_',' '))}</small><strong>${esc(details)}</strong></div>${receipt?`<div class="square-invoice-actions">${receipt}</div>`:''}</article>`;}
 async function openInvoices(){
